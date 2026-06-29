@@ -81,6 +81,7 @@ DooTask 的配置约定有文档漂移（例如 `menu_items` 的菜单模式在�
 - **顶层 `config.yml` 只放元数据**：`name`/`description`/`author`/`website`/`tags`（都支持 `en`/`zh`）。标准/镜像型不要把 `fields`/`menu_items`/`hooks` 放顶层——放版本目录（随版本走）。**例外**：纯配置型 D1（如 `ref:mysql-expose-port`）没有版本 `config.yml`，`fields` 直接放顶层。
 - **版本目录 `<版本>/config.yml` 放功能配置**：`fields` / `menu_items` / `hooks` / `require_version`，以及推荐默认带上的 `openapi` / `knowledge_base`（见下条）。
 - **让主程序 AI 能用上你的插件**：适合接入 AI 的插件默认带上对应项——插件有**值得被调用的后端操作**时声明 `openapi`（指向后端 OpenAPI/Swagger 规范），主程序的用户/AI 即可 `doo app call` 执行你的功能；插件有**面向用户、会被问到的用法**时随包带一份 `knowledge_base` 知识库目录并声明，产品内「AI 助手」即可解答其用法。两者各自独立判断，都没有就都不加。写法/鉴权/目录结构见 `references/config-yml.md`。
+- **菜单角标（有「未读/待办」语义时用）**：菜单可显示数字角标或红点，按 (应用, 菜单, 用户) per-user、插件没打开也生效。给菜单起 `key`、按语义设 `badge_clear_on_open`（通知类打开即清 / 审批中心等计数由插件维护），后端用应用密钥（内置 `APP_SECRET`/`APP_ID`）调 SDK 的 `setAppBadge` 下推。字段见 `references/config-yml.md`、SDK 用法见 `references/tools.md`。
 - **`docker-compose.yml`**：镜像写 `dootask/<appid>:${PLUGIN_VERSION}`；不对外暴露端口（特殊需求除外）；环境变量来自 fields 与内置变量；连主程序后端用服务名 `service`、连主 nginx 用 `nginx`、数据库用 `${DB_HOST}`/`${DB_PORT}`/`${DB_DATABASE}`/`${DB_USERNAME}`/`${DB_PASSWORD}` 等内置变量。
 - **`nginx.conf`**：`location` 路径必须与 `menu_items.url` 的基础路径一致;反代到容器内部服务名:端口;末尾 `/` 用来剥离前缀——**是否加要看前端有没有用 basePath 自己接管前缀：Next/TanStack basePath 模式不加、代理/剥前缀模式才加，按形态见 `references/forms.md`**;SSE/WebSocket 记得关 buffering、带 `Upgrade`/`Connection` 头、调长超时。
 - **`CHANGELOG.md` + `CHANGELOG_zh.md`**：首版写一句初始化说明即可。

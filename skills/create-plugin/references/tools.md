@@ -107,3 +107,31 @@ user = client.get_user_info()
 常用方法（各语言命名风格不同，能力一致）：`getUserInfo` / `sendMessage` / `sendMessageToUser` / `createProject` / `createTask` / `updateTask` / `getTaskList` / `createGroup` / `getDialogList`。
 
 鉴权流：前端 `getUserToken()` 或菜单 url 的 `{user_token}` → 传到后端 → 后端用该 token 构造 SDK client → 以该用户身份调主程序。生产环境主程序地址用服务名 `http://nginx`，无需显式配置。
+
+### 设置菜单角标（setAppBadge）
+
+给指定用户在某个菜单上设数字角标或红点，配合 `config.yml` 的 `menu_items.key` / `badge_clear_on_open` 用（角标语义见 `references/config-yml.md` 的「菜单角标」）。角标按 **(应用, 菜单, 用户)** per-user 维度，插件未打开也生效（后端推送 + 用户登录初始同步）。
+
+**这是应用级操作、不是用户身份操作**，鉴权走**应用密钥**而非用户 token：每个已安装应用注入两个内置环境变量——`APP_ID`（应用 ID）与 `APP_SECRET`（**每应用独立**的密钥，区别于全局共享的 `APP_KEY`），后端用它们构造 client 即可。底层是 `POST api/apps/badge/set`（应用密钥鉴权），用 SDK 封装好的方法即可，无需手拼请求。
+
+三端命名按各自风格，签名一致——给 `userid`（用户 ID，可传数组批量设置）在某菜单设角标：
+
+```ts
+// Node —— appid/secret 缺省取环境变量 APP_ID / APP_SECRET（插件容器内置），也可显式传入
+const app = new DooTaskClient({ token: "", server: "http://nginx" })
+await app.setAppBadge(userid, { count: 5, menuKey: "approve" })  // 数字角标
+await app.setAppBadge(userid, { dot: true })                      // 红点（menuKey 省略 = 应用第一个菜单）
+await app.setAppBadge(userid, { count: 0, dot: false })           // 清除（count=0 且 dot=false）
+```
+
+```go
+client.SetAppBadge(userid, dootask.AppBadgeOptions{Count: 5, MenuKey: "approve"})
+```
+
+```python
+client.set_app_badge(userid, count=5, menu_key="approve")
+```
+
+参数：`count`（数字角标）/ `dot`（红点）/ `menuKey`（菜单标识，对应 `menu_items.key`，**留空 = 应用第一个菜单**）。**清除语义**：`count=0` 且 `dot=false` 即清除该角标。
+
+何时由插件主动调：`badge_clear_on_open: false`（计数语义，如审批中心）的菜单，角标真值归插件——业务变化后（新审批进来、审批人批完）插件重算待办数并 `setAppBadge` 下推。`badge_clear_on_open: true`（未读语义）的菜单打开即被主程序自动清零，插件通常只在有新内容时推一次。

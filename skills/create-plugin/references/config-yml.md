@@ -65,6 +65,7 @@ fields:
 ```yaml
 menu_items:
   - location: application      # application | application/admin | main/menu
+    key: home                  # 可选，菜单稳定标识；后端设角标用它定位本菜单（见下方「菜单角标」）
     label:
       en: My App
       zh: 我的应用
@@ -73,6 +74,7 @@ menu_items:
     immersive: true            # iframe[_blank] 全屏沉浸（可选）
     icon: ./icon.png           # 可选，默认用应用 logo
     visible_to: all            # all | admin | "1,2,3" | "${FIELD_NAME}"
+    badge_clear_on_open: false # 可选，默认 false；菜单被打开时是否自动清零角标（见下方「菜单角标」）
     capsule:                   # 右上角胶囊按钮（可选）
       visible: false
 ```
@@ -84,6 +86,17 @@ menu_items:
 打开模式取值：`iframe`（默认，兼容性最好，推荐）、`iframe_blank`、`inline`（无缝集成但调样式麻烦）、`inline_blank`、`external`（纯外链，无法与 DooTask 交互）。前四种支持 `@dootask/tools`。
 
 `url` 支持的变量：`{user_id}`、`{user_nickname}`、`{user_email}`、`{user_avatar}`、`{user_token}`、`{system_theme}`（light/dark）、`{system_lang}`、`{system_base_url}`、`{window.location.?}`、`{字段名}`（如 `{PORT}`）。示例：`":{PORT}"`、`"{system_base_url}/apps/x?user_id={user_id}"`。
+
+#### 菜单角标（key + badge_clear_on_open）
+
+角标按 **(应用, 菜单, 用户)** 维度逐人记录，由后端推送（插件未打开也生效，用户登录时也会初始同步）；后端怎么设见 `references/tools.md` 的 `setAppBadge`。两个字段配合用：
+
+- `key`：菜单的稳定标识。后端设角标时用它定位是哪一个菜单（对应 SDK 的 `menuKey`）；留空则后端默认作用于应用的第一个菜单。一个应用有多个菜单、或想稳定指向某菜单时，给每个菜单显式起 `key`。
+- `badge_clear_on_open`：布尔，默认 `false`，决定角标谁来清——
+  - `true`（**未读语义**）：用户打开该菜单时角标**自动清零**。适合通知/消息这类「看过即已读」的场景，打开即清，插件不用再管。
+  - `false`（**计数语义**）：打开**永不自动清零**，角标真值归插件——插件处理完业务后自行重算并通过 `setAppBadge` 下推新值。适合审批中心、待办这类「数字代表真实待处理量」的场景：审批人点进去看了不等于处理完，必须等他批完、插件重算剩余待办数才该变。
+
+> 取舍一句话：角标是「有没有新东西」用 `true`（通知类，打开即清）；是「还剩多少件没干」用 `false`（审批中心/待办，计数由插件维护）。
 
 ### hooks（生命周期脚本）
 
