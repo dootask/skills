@@ -9,7 +9,7 @@
     {
       "name": "dootask",
       "source": "./",
-      "description": "DooTask 插件工具集：create-plugin 脚手架创建插件 + release-plugin 发布到 Docker Hub 与 DooTask 应用商店"
+      "description": "DooTask 插件开发与编码协作工具集：脚手架、发布、CLAUDE.md 优化与 Conventional Commits 提交"
     }
   ]
 }
