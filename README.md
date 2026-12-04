@@ -107,7 +107,7 @@ npx skills add dootask/skills
 |---|---|
 | **`dootask:create-plugin`** | 从零创建一个 DooTask 插件：脚手架 + 最小可跑示例，并通过 `doo` CLI 闭环到本地构建镜像、上传本机应用商店、安装验证。 |
 | **`dootask:release-plugin`** | 发布 DooTask 单插件新版本：判定仓库结构（扁平型 / 占位型）、更新中英双语 CHANGELOG、就绪版本目录，推 tag 触发 GitHub Action 发布到 Docker Hub 与 DooTask 应用商店。 |
-| **`dootask:claude-md`** | 创建或优化任意仓库的 CLAUDE.md（项目记忆文件），内置官方与社区最佳实践。 |
+| **`dootask:agent-md`** | 创建或优化任意仓库的 `AGENTS.md`（并软链 `CLAUDE.md` 兼容 Claude Code），内置官方与社区最佳实践。 |
 | **`dootask:git-commit`** | 分析当前工作区，生成 Conventional Commits 提交信息，并按自然语言要求预览、提交或推送。 |
 
 ## 仓库结构
@@ -124,11 +124,12 @@ npx skills add dootask/skills
 └── plugin.json         # Antigravity (agy) 插件清单
 gemini-extension.json   # Gemini CLI 扩展清单
 install.sh              # 通用技能目录安装/卸载脚本（适配 DeepSeek Harness 等）
-AGENTS.md -> CLAUDE.md  # Codex / Antigravity 等 Agent 读取的仓库上下文，软链到 CLAUDE.md
+AGENTS.md               # 仓库上下文主文件（Codex / Antigravity / DeepSeek / Qoder 原生读取）
+CLAUDE.md -> AGENTS.md  # 兼容 Claude Code 的相对软链
 skills/                 # 四个技能，各一目录（含 agents/openai.yaml 显式调用策略）
 ├── create-plugin/
 ├── release-plugin/
-├── claude-md/
+├── agent-md/
 └── git-commit/
 LICENSE                 # MIT
 ```

@@ -9,7 +9,7 @@
     {
       "name": "dootask",
       "source": "./",
-      "description": "DooTask 插件开发与编码协作工具集：脚手架、发布、CLAUDE.md 优化与 Conventional Commits 提交"
+      "description": "DooTask 插件开发与编码协作工具集：脚手架、发布、AGENTS.md 优化与 Conventional Commits 提交"
     }
   ]
 }

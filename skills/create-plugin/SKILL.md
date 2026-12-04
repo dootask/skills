@@ -90,7 +90,7 @@ DooTask 的配置约定有文档漂移（例如 `menu_items` 的菜单模式在�
 - **移动端安全距离**：移动/沉浸式下屏顶底被系统占位，用 `getSafeArea()` 让布局让位、**别用 CSS `env()`**，详见 `references/tools.md`。
 - **`README.md` + `README_zh.md`**：这是 AppStore 展示文案，不是开发说明。
 - 镜像型还要：`.build.yml`（`image: dootask/<appid>` / `context: src` / `dockerfile: src/Dockerfile`）和 `src/`。
-- **`CLAUDE.md`（必须生成，关键）**：在插件根目录生成一份项目记忆，让**后续新会话**不丢上下文——它会被每次会话全量注入，价值在「本地参考路径 + 先读本地别上网硬规则 + basePath/端口/部署目录等雷区」，正是新会话最容易忘、会害它跑去联网找 DooTask 文档的部分。做法：读 `assets/CLAUDE.md.template`，**填充并裁剪**——替换所有 `{{...}}` 占位（appid/作者/插件名/技术栈/版本/前端 base 配置文件/产品一句话），并**删掉本项目不适用的行**，逐行套黄金法则「删了 Claude 会不会犯错，不会就删」，保持精简（CLAUDE.md 越长遵从度越低）。模板已内置一份**精简的「本地参考登记」表**（取自 `references/samples.md`，让生成的 CLAUDE.md 自带 `ref:` 解析依据、脱离本技能也能用）：按本插件实际栈**裁剪掉不相关的样板行**（如选 Next.js 就删 `ref:crm` 行、保留 `ref:asset-hub`），用到表外样板时从 `samples.md` 补对应 `ref:` 行。写到 `<appid>/CLAUDE.md`。如需更系统地写/优化，可参考用户级技能 `claude-md`。
+- **`AGENTS.md` + `CLAUDE.md` 软链（必须生成，关键）**：在插件根目录生成一份项目记忆，让**后续新会话**不丢上下文——它会被每次会话全量注入，价值在「本地参考路径 + 先读本地别上网硬规则 + basePath/端口/部署目录等雷区」，正是新会话最容易忘、会害它跑去联网找 DooTask 文档的部分。做法：读 `assets/AGENTS.md.template`，**填充并裁剪**——替换所有 `{{...}}` 占位（appid/作者/插件名/技术栈/版本/前端 base 配置文件/产品一句话），并**删掉本项目不适用的行**，逐行套黄金法则「删了 Agent 会不会犯错，不会就删」，保持精简（项目记忆越长遵从度越低）。模板已内置一份**精简的「本地参考登记」表**（取自 `references/samples.md`，让生成的 `AGENTS.md` 自带 `ref:` 解析依据、脱离本技能也能用）：按本插件实际栈**裁剪掉不相关的样板行**（如选 Next.js 就删 `ref:crm` 行、保留 `ref:asset-hub`），用到表外样板时从 `samples.md` 补对应 `ref:` 行。写入 `<appid>/AGENTS.md`，并在插件根建相对软链 `ln -s AGENTS.md CLAUDE.md` 以兼容 Claude Code。如需更系统地写/优化，可参考技能 `agent-md`。
 
 **最小可跑示例**（这是本技能区别于纯模板的地方）：`src/` 里给一个能直接看到效果的最小实现——前端一个页面，启动即 `appReady()` 并 `getUserInfo()` 把当前用户名显示出来，证明与主程序握手成功;有后端则加一个 `/api/.../ping` 之类的接口并由前端调用一次。接入方式见 `references/tools.md`。**有后端时一并给出一份覆盖该 ping 接口的 `openapi.yaml` 并在 `config.yml` 声明 `openapi`，让主程序 AI 能直接 `doo app call` 调到它——这是「装上就能被 AI 用起来」的最小证明。**目标是「装上就能看到一个活的页面」，不是空壳。
 
@@ -113,7 +113,7 @@ scripts/build_image.sh <插件目录> <版本号>
 scripts/upload_to_appstore.sh <插件目录> <版本号> <作者>
 ```
 
-打包规则（脚本已实现，理解即可）：拷 `config.yml` + `logo.*` + `README*` + 目标 `<版本>/` + 其它非版本子目录（如 `icon/`、`resources/`）;**排除** `src/`、`.build.yml`、`.git` 等点文件、非目标的版本目录、以及根目录其它文件（根文件走白名单 `config.yml`/`logo.*`/`README*`，故 `CLAUDE.md` 等开发文件不会进包）。打成 tar.gz 后调 `doo app upload --appid community_<作者>_<appid>`，后端做合规校验：缺 `config.yml` / `name` 字段非法等会直接报错，不必等到安装时才挂。
+打包规则（脚本已实现，理解即可）：拷 `config.yml` + `logo.*` + `README*` + 目标 `<版本>/` + 其它非版本子目录（如 `icon/`、`resources/`）;**排除** `src/`、`.build.yml`、`.git` 等点文件、非目标的版本目录、以及根目录其它文件（根文件走白名单 `config.yml`/`logo.*`/`README*`，故 `AGENTS.md` / `CLAUDE.md` 等开发文件不会进包）。打成 tar.gz 后调 `doo app upload --appid community_<作者>_<appid>`，后端做合规校验：缺 `config.yml` / `name` 字段非法等会直接报错，不必等到安装时才挂。
 
 **前置**：本机已装并登录 `doo`（`sudo npm i -g @dootask/cli`；`doo auth login` 或设 `DOO_SERVER`/`DOO_TOKEN`）。`doo` 不可用时脚本立即报错退出。
 
@@ -147,4 +147,4 @@ scripts/upload_to_appstore.sh <插件目录> <版本号> <作者>
 
 ## 资源
 
-- `assets/CLAUDE.md.template` —— 生成到插件根目录的项目记忆模板（第 4 步填充占位后写入 `<appid>/CLAUDE.md`），让后续新会话保留本地路径、硬规则与构建部署命令。模板内**自带一份精简的「本地参考登记」表**（`ref:` 代表词 → 路径 + 在线仓库，取自 `references/samples.md`）：因为生成的插件目录里没有 `samples.md`，把相关条目随模板带过去，生成的 CLAUDE.md 才能自洽解析 `ref:xxx`。生成时按实际栈裁剪，保持精简。
+- `assets/AGENTS.md.template` —— 生成到插件根目录的项目记忆模板（第 4 步填充占位后写入 `<appid>/AGENTS.md`，并建相对软链 `<appid>/CLAUDE.md -> AGENTS.md`），让后续新会话保留本地路径、硬规则与构建部署命令。模板内**自带一份精简的「本地参考登记」表**（`ref:` 代表词 → 路径 + 在线仓库，取自 `references/samples.md`）：因为生成的插件目录里没有 `samples.md`，把相关条目随模板带过去，生成的 `AGENTS.md` 才能自洽解析 `ref:xxx`。生成时按实际栈裁剪，保持精简。

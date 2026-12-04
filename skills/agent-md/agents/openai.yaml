@@ -1,0 +1,7 @@
+interface:
+  display_name: "AGENTS.md Guide"
+  short_description: "创建或优化仓库的 AGENTS.md 项目记忆文件，并软链 CLAUDE.md 兼容多 Agent"
+  default_prompt: "使用 $dootask:agent-md 创建或优化当前仓库的 AGENTS.md，并保持 CLAUDE.md 软链同步。"
+
+policy:
+  allow_implicit_invocation: false

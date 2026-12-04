@@ -29,7 +29,7 @@ scripts/upload_to_appstore.sh <插件目录> <版本号> <作者>
 ```
 
 **打包包含**：`config.yml`、`logo.*`、`README*`、目标 `<版本>/` 整个目录、其它非版本子目录（如 `icon/`、`resources/`）。
-**打包排除**：`src/`、`.build.yml`、`.git` 等点文件、非目标的版本目录、根目录其它文件（如 `CLAUDE.md` 开发记忆、`package.json`）。脚本对**根文件用白名单**（只收 `config.yml`/`logo.*`/`README*`），所以白名单外的根文件天然不打包——根 `CLAUDE.md` 是开发记忆、不该进应用商店包，正好被排除。
+**打包排除**：`src/`、`.build.yml`、`.git` 等点文件、非目标的版本目录、根目录其它文件（如 `AGENTS.md`/`CLAUDE.md` 开发记忆、`package.json`）。脚本对**根文件用白名单**（只收 `config.yml`/`logo.*`/`README*`），所以白名单外的根文件天然不打包——根 `AGENTS.md`/`CLAUDE.md` 是开发记忆、不该进应用商店包，正好被排除。
 
 判定「版本目录」的依据：子目录内含 `docker-compose.yml`。脚本据此只拷目标版本目录，跳过其它版本目录与 `src/`（点文件因 shell 通配默认不展开而天然排除）。
 
