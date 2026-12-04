@@ -1,6 +1,6 @@
 {
   "name": "dootask-skills",
-  "description": "DooTask 的 Claude Code 插件市场",
+  "description": "DooTask 的编码 Agent 插件市场",
   "owner": {
     "name": "kuaifan",
     "email": "aipaw@live.cn"

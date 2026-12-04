@@ -1,0 +1,7 @@
+interface:
+  display_name: "Create DooTask Plugin"
+  short_description: "从零创建 DooTask 插件脚手架并完成本地构建与安装验证"
+  default_prompt: "使用 $dootask:create-plugin 从零创建一个 DooTask 插件。"
+
+policy:
+  allow_implicit_invocation: false

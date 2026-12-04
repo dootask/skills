@@ -1,0 +1,7 @@
+interface:
+  display_name: "CLAUDE.md Guide"
+  short_description: "创建或优化仓库的 CLAUDE.md 项目记忆文件"
+  default_prompt: "使用 $dootask:claude-md 创建或优化当前仓库的 CLAUDE.md。"
+
+policy:
+  allow_implicit_invocation: false

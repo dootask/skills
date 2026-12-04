@@ -1,0 +1,22 @@
+{
+  "name": "dootask",
+  "version": "0.2.0",
+  "description": "DooTask 插件开发与编码协作工具集：脚手架、发布、CLAUDE.md 优化与 Conventional Commits 提交",
+  "author": {
+    "name": "kuaifan",
+    "email": "aipaw@live.cn"
+  },
+  "homepage": "https://github.com/dootask/skills",
+  "repository": "https://github.com/dootask/skills",
+  "license": "MIT",
+  "keywords": [
+    "dootask",
+    "plugin",
+    "scaffold",
+    "appstore",
+    "git",
+    "conventional-commits",
+    "antigravity",
+    "skills"
+  ]
+}
