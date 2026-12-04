@@ -37,7 +37,7 @@
 安装：
 
 ```bash
-npm install @dootask/tools@^3.3.0
+npm install "@dootask/tools@^3.3.0"
 ```
 
 ### 最小握手与后端鉴权示例
@@ -214,12 +214,20 @@ await app.setAppBadge(userid, { count: 0, dot: false })        // 清除（每�
 
 ```go
 // Go
-client.SetAppBadge(userid, dootask.AppBadgeOptions{Count: 5, MenuKey: "home"})
+app := dootask.NewClient("", dootask.WithServer("http://nginx"),
+    dootask.WithApp(os.Getenv("DOOTASK_APP_ID"), os.Getenv("APP_SECRET")))
+err := app.SetAppBadge(userid, dootask.AppBadgeOptions{Count: 5, MenuKey: "home"})
 ```
 
 ```python
 # Python
-client.set_app_badge(userid, count=5, menu_key="home")
+app = DooTaskClient(
+    token="",
+    server="http://nginx",
+    appid=os.environ.get("DOOTASK_APP_ID") or os.environ.get("APP_ID", ""),
+    secret=os.environ.get("APP_SECRET", ""),
+)
+app.set_app_badge(userid, count=5, menu_key="home")
 ```
 
 ### 后台服务令牌（无人值守调用）

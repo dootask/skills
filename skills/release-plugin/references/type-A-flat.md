@@ -74,8 +74,9 @@ cp -r 0.1.0 0.2.0      # 用实际的上一版 / 新版号
 推 tag 前先本地构建，确认镜像能起、资源能加载，避免把坏版本发到公开 AppStore：
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/skills/create-plugin/scripts/build_image.sh . 0.2.0
-bash ${CLAUDE_PLUGIN_ROOT}/skills/create-plugin/scripts/upload_to_appstore.sh . 0.2.0 <作者>   # 第3参=本机 AppStore 账号(如 kuaifan)，必填
+# 调用 create-plugin 技能目录下的脚本（按本机安装路径替换为实际目录）
+bash <dootask-skills>/skills/create-plugin/scripts/build_image.sh . 0.2.0
+bash <dootask-skills>/skills/create-plugin/scripts/upload_to_appstore.sh . 0.2.0 <作者>   # 第3参=本机 AppStore 账号(如 kuaifan)，必填
 ```
 
 验证抓手：`docker ps | grep crm`、`docker logs <容器>`、页面 `/apps/crm`，并**单独 curl 一个 `/apps/crm/assets/*.js`** 确认资源加载（页面 200 不代表资源能加载，见仓库 CLAUDE.md）。

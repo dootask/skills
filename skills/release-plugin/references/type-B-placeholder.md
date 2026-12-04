@@ -25,7 +25,7 @@ grep -E '^name:|appid' dootask-plugin/version/config.yml          # appid（通�
 
 | 仓库 | 镜像名 | appid | 特例 |
 |---|---|---|---|
-| kpi | `dootask/kpi` | kpi | 占位目录暂无 CHANGELOG，发版时补 `version/CHANGELOG*` |
+| kpi | `dootask/kpi` | kpi | 无 |
 | asset-hub | `dootask/asset-hub` | asset-hub | release.yml 打包时 `sed` 自动注入 `ASSET_HUB_VERSION` / `ASSET_HUB_RELEASED_AT` 到 compose，**勿手改** |
 | memos | `dootask/memos`（proxy，**硬编码**）+ 自建 `dootask/memos-server:0.29.0` | memos | 双镜像 |
 | mcp | `dootask/mcp` | mcp | gitflow 工作流 |
@@ -53,7 +53,7 @@ git tag --sort=-creatordate | head -5   # 看已发版本
 ### 3. 提交 CHANGELOG（及代码）推 main
 
 ```bash
-git add dootask-plugin/version/CHANGELOG.md dootask-plugin/version/CHANGELOG_zh.md
+git add dootask-plugin/version/CHANGELOG.md dootask-plugin/version/CHANGELOG_zh.md dootask-plugin/version/config.yml
 git commit -m "docs(changelog): notes for 0.2.0"   # 替换为实际版本号
 git push origin main
 ```

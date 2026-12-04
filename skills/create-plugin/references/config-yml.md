@@ -219,12 +219,12 @@ conflict_version:                # 已装版本冲突，升级前需先卸载
   reason: { en: "...", zh: "..." }
 
 require_apps:                    # 依赖应用（纯拦截，不自动安装）
-  - id: ai
+  - appid: ai
     version: ">= 0.7.0"
     reason: { en: "...", zh: "..." }
 
 conflict_apps:                   # 冲突应用（对称生效）
-  - id: other-app
+  - appid: other-app
     reason: { en: "...", zh: "..." }
 
 # 仅在版本目录 config.yml 生效（根目录不读取、不继承）：跨版本升级时自动汇总所有跨越版本的提示弹框确认

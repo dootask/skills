@@ -184,7 +184,7 @@ location /apps/<appid>/ {
 ```yaml
 services:
   <upstream>:
-    image: dootask/<upstream>:1.2.3      # 上游官方镜像，固定版本，不用 ${PLUGIN_VERSION}
+    image: dootask/<upstream>:1.2.3      # 上游官方镜像，固定版本，不用 ${APP_VERSION}
     restart: always
     volumes:
       - <appid>-data:/path/in/upstream
@@ -192,7 +192,7 @@ services:
       - SOME_UPSTREAM_ENV=prod
 
   <appid>-proxy:
-    image: dootask/<appid>:${PLUGIN_VERSION}   # 自建代理，跟随插件版本
+    image: dootask/<appid>:${APP_VERSION}      # 自建代理，跟随插件版本
     restart: always
     depends_on:
       - <upstream>

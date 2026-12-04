@@ -43,7 +43,7 @@ docker build -t dootask/{{appid}}:{{版本}} -f src/Dockerfile src   # 构建：
 
 验证：`doo app containers community_{{作者}}_{{appid}}` 看容器、`doo app logs <id>` 看日志、在 DooTask 内打开入口应显示当前用户名。回滚：`doo app uninstall <id> [--delete-data] --yes` / `doo app remove <id> --yes`（非交互必须加 `--yes`）。
 
-> `doo` 命令不确定时以 `doo --help` / `doo app --help` 为准（源码见 `ref:tools` 的 `server/cli`）。
+> `doo` 命令不确定时以 `doo --help` / `doo app --help` 为准（源码与文档见 `ref:tools` 的 `server/go/cmd/doo`）。
 
 ## 目录
 
