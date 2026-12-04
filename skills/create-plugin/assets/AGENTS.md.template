@@ -21,7 +21,7 @@
 - **basePath 四处必须一致**，否则静态资源/路由 404，全是 `/apps/{{appid}}`：前端 base（`{{base 配置文件}}`）、`{{版本}}/nginx.conf` 的 `location`、`{{版本}}/config.yml` 的 `menu_items.url`、前端内部链接。
 - 容器监听 **3000**、不对外暴露端口；nginx 上游写**显式端口** `http://{{appid}}:3000`（漏端口 → 502）。
 - `appid` = 镜像名 `dootask/{{appid}}` = 路径前缀，三者同源别分叉。
-- 顶层 `config.yml` 只放元数据；`fields`/`permissions`/`service_permissions`/`menu_items`/`hooks`/`require_version` 放 `{{版本}}/config.yml`。**禁止使用已废弃的旧字段**（`url_type`/`type`/`immersive`/`{user_token}`/`{user_id}` 等），`menu_items.key` 必填。
+- 顶层 `config.yml` 只放元数据；`fields`/`permissions`/`service_permissions`/`menu_items`/`hooks`/`require_version` 放 `{{版本}}/config.yml`，`menu_items.key` 必填。
 - **鉴权只用应用令牌（`dta_`）**：前端每次调自己后端用 `await getAppToken()` 放 `Authorization: Bearer <token>`（绝不放 URL、绝不信任前端自报 `x-user-id`）；后端用 `DooTaskClient` 调 `users/info` 反查用户。调其他主程序接口必须声明 `permissions`；无人值守后台任务声明 `service_permissions` 并调 `POST api/apps/service_token` 换 `dts_` 令牌。
 - `@dootask/tools` 分两侧别混用：**前端侧**（`ready`/`getAppToken`/`getUserInfo` 等，依赖 `window`，SSR 下必须动态 `import()`）、**后端侧**（`DooTaskClient`，调主程序 `http://nginx`）。
 - **复用 DooTask 用户体系与原生弹窗**：不自建登录/员工/部门表，业务直接存 `userid`（角色用 `fields` `user_select`，选人 `selectUsers`、选图 `selectImage`、人名/头像点开 `openUserCard`）；宿主内轻提示、确认框、简单输入框优先走 `@dootask/tools` 的 `toast.*` / `dialog.*`。

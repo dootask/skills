@@ -34,13 +34,13 @@ mkdir -p "$STAGE"
 
 # 打包规则:
 #   包含: config.yml + logo* + README* + 目标 <版本>/ + 其它非版本子目录(icon/、resources/…)
-#   排除: src/、.build.yml、点文件(.git 等)、非目标的版本目录(=含 docker-compose.yml 的其它子目录)
+#   排除: src/、.build.yml、点文件(.git 等)、非目标的版本目录(=含 docker-compose.yml 或 config.yml 的其它子目录)
 shopt -s nullglob   # 无匹配时通配符展开为空；点文件默认不展开 => 天然排除 .build.yml/.git
 for entry in "$PLUGIN_DIR"/*; do
   base="$(basename "$entry")"
   if [[ -d "$entry" ]]; then
     [[ "$base" == "src" ]] && continue
-    if [[ -f "$entry/docker-compose.yml" && "$base" != "$VERSION" ]]; then
+    if [[ ( -f "$entry/docker-compose.yml" || -f "$entry/config.yml" ) && "$base" != "$VERSION" ]]; then
       continue
     fi
   else

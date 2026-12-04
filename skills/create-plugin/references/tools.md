@@ -21,7 +21,7 @@
 
 官方工具库，前端 npm 包 + 后端 Go/Node/Python SDK，统一版本号发布（当前 `3.3.0`，协议版本 **2**，主程序要求 `>= 1.11.0`）。源码用代表词 `ref:tools` 指代（前端在 `src/`，后端在 `server/go`、`server/python`、`server/node`，另有 `example/` 示例）；本地路径与获取方式见 `references/samples.md`。
 
-> **重要**：`@dootask/tools` 2.x/3.x 是全新协议，**删除了 1.x 的全部旧接口**（`appReady`、`UnsupportedError`、`getUserToken`、`getUserId`、`getThemeName`、`getLanguageName`、`requestAPI`、`message*`、`modal*`、`closeApp`、`backApp`、`interceptBack`、`setCapsuleConfig`、`addMenuClickListener`、`isMicroApp`、`isElectron` 等）。切勿混用旧写法。
+> 仅适用 `@dootask/tools` 3.x（协议 v2）：勿用 1.x 的 `appReady`/`UnsupportedError`/`getUserToken`/`requestAPI`/`message*`/`modal*`/`setCapsuleConfig`。
 
 ## 一个包，两侧：前端（浏览器）≠ 后端（服务端）
 
@@ -61,7 +61,7 @@ async function boot() {
     applyTheme(theme)
     onThemeChange(applyTheme)
 
-    // 调用自己后端：永远用应用令牌 Bearer，绝不从 URL 传 token 或自报 x-user-id
+    // 调用自己后端：使用应用令牌 Bearer（不放 URL，也不靠前端传 x-user-id 自报身份）
     const token = await getAppToken()
     const res = await fetch("/apps/<appid>/api/ping", {
       headers: { Authorization: `Bearer ${token}` },
@@ -98,12 +98,12 @@ async function boot() {
 | --- | --- |
 | `getAppToken()` | 返回应用令牌字符串（`dta_...`，2 小时有效，SDK 自动续期）；给应用调自己后端用 |
 | `getUserInfo()` | 当前用户信息 `{ userid, nickname, email, userimg, identity, ... }` |
-| `fetchUsers(ids)` | 批量查用户基本信息（取代 `fetchUserBasic`） |
+| `fetchUsers(ids)` | 批量查用户基本信息 |
 | `request(path, { method, data, headers })` | 调主程序接口（路径不带 `api/`），受 `permissions` 约束，解包返回 `data`；未授权抛 `permission_denied` |
 
 ### 界面反馈与选择器
 
-**宿主优先原则**：在 DooTask 宿主内，**轻提示（toast）、提示框、纯确认框、带复选框确认框（`dialog.confirmCheck`）、简单输入框（`dialog.input`）应统一优先调用本节 SDK 接口**（与主程序风格完全一致且不被 iframe 裁剪），仅在脱离宿主（`standalone`）时降级到本地 toast/modal 组件；复杂表单才用应用内抽屉/弹窗。文字由应用自行翻译好再传入，主程序不再替应用翻译。
+**宿主优先原则**：在 DooTask 宿主内，**轻提示（toast）、提示框、纯确认框、带复选框确认框（`dialog.confirmCheck`）、简单输入框（`dialog.input`）应统一优先调用本节 SDK 接口**（与主程序风格完全一致且不被 iframe 裁剪），仅在脱离宿主（`standalone`）时降级到本地 toast/modal 组件；复杂表单才用应用内抽屉/弹窗。传入的文案需由应用自行完成国际化翻译。
 
 | 接口 | 说明 |
 | --- | --- |
@@ -132,14 +132,14 @@ async function boot() {
 ### 窗口、返回、离开与关闭
 
 所有端统一为三种语义，别混淆：
-- **离开**（胶囊 ×、桌面切页面、点遮罩）：转到后台保活（最多留 5 个），**不问 `onBeforeClose`**、不受 `onNativeBack` 拦。
+- **离开**（胶囊 ×、桌面切页面、点遮罩）：转到后台保活，**不问 `onBeforeClose`**、不受 `onNativeBack` 拦。
 - **返回**（iOS 侧滑、Android 返回键/手势、浏览器返回、桌面 Esc）：有登记 `onNativeBack` 时触发最后登记的回调（后进先出），否则视为离开（桌面整页按 Esc 未登记时无动作）。
 - **关闭**（胶囊菜单「关闭应用」、侧栏 ×、独立窗口关闭）：询问 `onBeforeClose`，返回 `false` 或提示字符串时主程序弹确认框。
 
 | 接口 | 说明 |
 | --- | --- |
 | `close()` | 应用主动关闭自己（不问 `onBeforeClose`） |
-| `onBeforeClose(cb)` | 登记关闭前询问；`cb` 可异步，返回 `false` 或字符串拦截，返回取消函数（只管关闭，**绝不拿它拦返回**） |
+| `onBeforeClose(cb)` | 登记关闭前询问；`cb` 可异步，返回 `false` 或提示字符串拦截，返回取消函数（只管关闭，**不拿它拦返回**）。注意：后台应用超过 5 个需回收最早应用时，主程序**也会静默调用 `cb`**，此时返回拦截不弹确认框、直接保留在后台——因此 `cb` 里不要自己弹 UI 或执行破坏性清理 |
 | `onNativeBack(cb, options?)` | 登记返回拦截；`cb` 收到 `{ source: "escape" \| "back" }`，可区分桌面 Esc（只关弹层）与移动返回；`options.indicator`（默认 `true`）控制侧滑指示器；返回取消函数。**推荐用单一全局返回层模块集中接管**（自动侦测 Radix/vaul 打开弹层 + `pushBackLayer(close, escape)` 子页栈，参照 `ref:crm` 的 `src/src/lib/back-intercept.ts`），不要在各弹窗里散落手写拦截 |
 | `popout()` | 弹出成新标签或独立窗口（要求 `popout: true`） |
 | `openWindow(url, options?)` | 开外部窗口（Electron 为独立窗口，其他端为新标签） |
@@ -227,4 +227,4 @@ client.set_app_badge(userid, count=5, menu_key="home")
 当后端需要在无用户在线时定时同步或处理回调：
 1. 在 `config.yml` 声明 `service_permissions`（如 `system/setting/aibot`）；
 2. 用内置 `DOOTASK_APP_ID` 与 `APP_SECRET` 调 `POST http://nginx/api/apps/service_token`（请求体 `{ appid, secret }`），换取 2 小时有效的 `dts_` 后台服务令牌；
-3. 调用主程序接口时放请求头 `Authorization: Bearer <dts_...>`（不冒充任何用户身份；升级或卸载应用后旧令牌自动作废）。
+3. 调用主程序接口时放请求头 `Authorization: Bearer <dts_...>`（不冒充任何用户身份；升级或卸载应用后旧令牌自动作废）。**注意**：当前三端 `DooTaskClient`（Node/Go/Python）仅对 `dta_`/`dtp_` 自动走 Bearer 头，暂未识别 `dts_`；持 `dts_` 调主程序接口请直接用 HTTP 客户端带 `Authorization: Bearer` 头发送。

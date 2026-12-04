@@ -1,5 +1,15 @@
 # A 型：真实版本目录型（扁平布局）
 
+## 目录
+
+- [布局与发布机制](#布局与发布机制)
+- [首次发布：创建 release.yml](#首次发布仓库还没有-githubworkflowsreleaseyml-时)
+- [A 型特有的坑](#a-型特有的坑)
+- [发布流程](#发布流程)
+- [发布失败时](#发布失败时)
+
+---
+
 **代表仓库：crm。** 先读主 `SKILL.md` 的「共有铁律」和「CHANGELOG 规范」，本文件只讲 A 型特有部分。
 
 ## 布局与发布机制
@@ -33,7 +43,7 @@ ls .github/workflows/release.yml 2>/dev/null || echo "缺工作流，需先创�
 
 1. **版本目录必须先提交再打 tag。** CI 打包的是 repo 里 `<tag>/` 这个**真实目录**（A 型不像 B 型用占位目录重命名）。发 `0.2.0` 就要先有并提交 `0.2.0/`，否则 CI 打包步骤直接报错退出。
 2. **每个版本一个独立目录。** 发新版是**新建 `<新版本>/` 目录**（从上一版 `cp -r` 复制），不是改旧目录。老版本目录留着无妨，CI 只打包当前 tag 的目录。
-3. **改装机配置 vs 改代码。** 版本目录里的 `config.yml` / `nginx.conf` / `docker-compose.yml` 不进镜像、随 tar 包发布；`src/` 下任何改动要靠 CI 重建镜像才生效。compose 用 `${PLUGIN_VERSION}` 自动跟随版本，无需手改。
+3. **改装机配置 vs 改代码。** 版本目录里的 `config.yml` / `nginx.conf` / `docker-compose.yml` 不进镜像、随 tar 包发布；`src/` 下任何改动要靠 CI 重建镜像才生效。compose 用 `${APP_VERSION}`（或 `${PLUGIN_VERSION}`）自动跟随版本，无需手改。
 
 ## 发布流程
 

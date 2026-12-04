@@ -77,9 +77,7 @@ export default nextConfig;
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-# 纯 JS/TS 构建阶段用 --platform=$BUILDPLATFORM，避免 CI 多架构（arm64）下 QEMU 模拟运行 Node 挂起或极慢
-# 若依赖含原生二进制编译（如 better-sqlite3），该安装阶段需保持目标平台或改在 runner 阶段准备
-FROM --platform=$BUILDPLATFORM node:20 AS builder
+FROM node:20 AS builder
 WORKDIR /app
 RUN corepack enable pnpm
 COPY package.json pnpm-lock.yaml ./
@@ -102,12 +100,14 @@ CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
 
 `.build.yml` 的 `context: src`，所以 Dockerfile 里 `COPY . .` 拷的就是 `src/` 内容。需要开机做迁移/定时任务时，可换成 `start.sh` 作 `CMD`（先 migrate / 起 cron，再 `exec next start`）。
 
+> **多架构构建提示**：确认项目**不含任何原生二进制依赖**（如 `better-sqlite3`、`sharp` 等）时，可在 `builder` 阶段写 `FROM --platform=$BUILDPLATFORM node:20 AS builder`（仅 `runner` 保持目标架构），避免 GitHub Actions 构建 `linux/arm64` 时 QEMU 模拟 Node 卡死；含原生依赖则保持普通 `FROM node:20 AS builder`，避免把 amd64 原生模块拷进 arm64 镜像。
+
 ### docker-compose.yml
 
 ```yaml
 services:
   <appid>:
-    image: "dootask/<appid>:${PLUGIN_VERSION}"
+    image: "dootask/<appid>:${APP_VERSION}"
     restart: unless-stopped
     environment:
       - TZ=${TIMEZONE:-PRC}
@@ -139,7 +139,7 @@ location /apps/<appid>/ {
 ### DooTask 集成（协议 v2）
 
 - **前端**：用一个 Bridge 模块/组件（客户端动态 `import('@dootask/tools')`）在最外层握手一次（`ready()` 或 `isHosted()`），同步主题（`getTheme`/`onThemeChange`）、安全区（`getSafeArea`/`onSafeAreaChange`）与胶囊位置（`getCapsuleRect`/`onCapsuleChange`）；脱离宿主（`DooTaskError` 且 `code === 'unsupported'`）时自动降级。
-- **鉴权**：菜单 `url` 只带 `?theme={system_theme}&lang={system_lang}`（**不带 `{user_token}`**）。前端调用自己后端时每次 `await getAppToken()` 放 `Authorization: Bearer <token>`；后端提取 Bearer 令牌，用 `DooTaskClient` 调 `users/info` 反查真实用户（带 60 秒短缓存，绝不信任前端自报的 `x-user-id`）。
+- **鉴权**：菜单 `url` 只带 `?theme={system_theme}&lang={system_lang}`。前端调用自己后端时每次 `await getAppToken()` 放 `Authorization: Bearer <token>`；后端提取 Bearer 令牌，用 `DooTaskClient` 调 `users/info` 反查真实用户（带 60 秒短缓存，不信任前端自报的 `x-user-id`）。
 - **下载**：导出/附件下载走后端签发的短时一次性链接交给 `download(url)`，URL 不带令牌。
 - **高频工程避坑**：
   - **容器内定时任务（cron）鉴权**：切勿让 cron 带裸 `x-user-id` 请求自己接口，改用容器内随机生成的 `x-cron-secret`；后台主动发通知走机器人令牌或 `service_permissions` + `dts_` 后台服务令牌。
@@ -150,7 +150,7 @@ location /apps/<appid>/ {
 ### 变体
 
 - **TanStack Start**（1:1 扁平样板 `ref:crm`）：`vite.config.ts` 设 `base: '/apps/<appid>/'`（用 `tanstackStart()` + `nitro` 插件），Dockerfile 多阶段构建后 `CMD ["node", ".output/server/index.mjs"]`、监听 3000。nginx 需**两个 location**：先 `location /apps/<appid>/assets/ { proxy_pass http://<appid>:3000/assets/; }`（剥前缀映射 vite 静态产物，必须放在前面），再 `location /apps/<appid>/ { proxy_pass http://<appid>:3000; }`（SSR + API，不剥前缀）。其余（compose/字段/菜单/鉴权）一致。
-- **后端用 Go/Python（仅按需）**：参照 `ref:approve`（Go，容器监听 80）、`ref:ai`（Python，监听 5001）。容器监听自己的端口，nginx 写 `proxy_pass http://<appid>:<该端口>`（是否加末尾 `/` 看后端是否自己处理前缀）。新版 Go/Python 后端同样直接校验请求头的 `Authorization: Bearer <应用令牌>`（调用 `users/info` 反查并短缓存），**不再需要旧版的 nginx `auth_request` 子请求**。
+- **后端用 Go/Python（仅按需）**：参照 `ref:approve`（Go，容器监听 80）、`ref:ai`（Python，监听 5001）。容器监听自己的端口，nginx 写 `proxy_pass http://<appid>:<该端口>`（是否加末尾 `/` 看后端是否自己处理前缀）。Go/Python 后端同样直接校验请求头的 `Authorization: Bearer <应用令牌>`（调用 `users/info` 反查并短缓存）。
 
 ### 构建
 
@@ -237,7 +237,7 @@ volumes:
     └── CHANGELOG*.md
 ```
 
-`src/Dockerfile` 多阶段：`node` 构建 → 产物 `COPY` 进 `nginx:alpine` 的 `/usr/share/nginx/html`。前端 base path 仍要设成 `/apps/<appid>/`（Vite `base`、或框架对应配置）。`docker-compose.yml` 只有一个服务 `image: dootask/<appid>:${PLUGIN_VERSION}`；容器内 nginx 监听 80，所以版本目录的 `nginx.conf` 写 `proxy_pass http://<appid>:80/`（或省略端口=80）把 `/apps/<appid>/` 反代过去。
+`src/Dockerfile` 多阶段：`FROM --platform=$BUILDPLATFORM node:20 AS builder` 构建前端（纯静态无原生依赖，用 `$BUILDPLATFORM` 避免 arm64 QEMU 挂起）→ 产物 `COPY` 进 `nginx:alpine` 的 `/usr/share/nginx/html`。前端 base path 仍要设成 `/apps/<appid>/`（Vite `base`、或框架对应配置）。`docker-compose.yml` 只有一个服务 `image: dootask/<appid>:${APP_VERSION}`；容器内 nginx 监听 80，所以版本目录的 `nginx.conf` 写 `proxy_pass http://<appid>:80/`（或省略端口=80）把 `/apps/<appid>/` 反代过去。
 
 前端仍可用 `@dootask/tools` 与主程序交互（`request()`、`toast`、`dialog`、`selectUsers` 等，见 `references/tools.md`），只是没有自己的后端接口。
 

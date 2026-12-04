@@ -10,7 +10,7 @@
 
 ### 1. 构建镜像（仅镜像型形态 A/B/C）
 
-镜像 tag 必须等于将要安装的版本号，因为 `docker-compose.yml` 里 `dootask/<appid>:${PLUGIN_VERSION}` 会被替换成安装的版本。本地 build 出同 tag 的镜像后，compose 会直接用本地镜像（存在即不拉取）。
+镜像 tag 必须等于将要安装的版本号，因为 `docker-compose.yml` 里 `dootask/<appid>:${APP_VERSION}` 会被替换成安装的版本。本地 build 出同 tag 的镜像后，compose 会直接用本地镜像（存在即不拉取）。
 
 ```bash
 scripts/build_image.sh <插件目录> <版本号>
@@ -31,7 +31,7 @@ scripts/upload_to_appstore.sh <插件目录> <版本号> <作者>
 **打包包含**：`config.yml`、`logo.*`、`README*`、目标 `<版本>/` 整个目录、其它非版本子目录（如 `icon/`、`resources/`）。
 **打包排除**：`src/`、`.build.yml`、`.git` 等点文件、非目标的版本目录、根目录其它文件（如 `AGENTS.md`/`CLAUDE.md` 开发记忆、`package.json`）。脚本对**根文件用白名单**（只收 `config.yml`/`logo.*`/`README*`），所以白名单外的根文件天然不打包——根 `AGENTS.md`/`CLAUDE.md` 是开发记忆、不该进应用商店包，正好被排除。
 
-判定「版本目录」的依据：子目录内含 `docker-compose.yml`。脚本据此只拷目标版本目录，跳过其它版本目录与 `src/`（点文件因 shell 通配默认不展开而天然排除）。
+判定「版本目录」的依据：子目录内含 `docker-compose.yml` 或 `config.yml`（兼顾无容器的纯配置应用）。脚本据此只拷目标版本目录，跳过其它版本目录与 `src/`（点文件因 shell 通配默认不展开而天然排除）。
 
 **`doo app upload` 做的事**：把 tar.gz 交给后端解压 → 合规校验（`config.yml` 必须存在、`name` 字段必须非空）→ 落到本机 `apps/community_<作者>_<appid>/`。**与网页「更新应用列表」无关**——上传成功即已落入本机应用商店。
 
@@ -74,7 +74,7 @@ doo app container-logs community_<作者>_<appid> --service <服务名> -n 200  
 | 页面 404 / 白屏 | `nginx.conf` 的 `location` 路径与 `menu_items.url` 基础路径不一致；或 `proxy_pass` 上游服务名/端口写错 |
 | 页面打开但报「请在 DooTask 内打开」 | 正常——直接浏览器访问会抛 `DooTaskError`（`code: "unsupported"`），需从 DooTask 菜单进入 |
 | 调用主程序接口报 `permission_denied` / `-4030` | 接口未在 `<版本>/config.yml` 的 `permissions` 中声明（仅 `users/info`、`users/basic` 默认放行） |
-| 窗口加载 10 秒后报加载失败 / 重试 | 前端未调用 `@dootask/tools` 2.x/3.x 的 `ready()` 发送 `hello`，或仍在使用已废弃的 1.x SDK |
+| 窗口加载 10 秒后报加载失败 / 重试 | 前端未调用 `@dootask/tools` 3.x 的 `ready()` 发送 `hello`，或 SDK 版本不匹配协议 v2 |
 | 容器起不来 | `doo app container-logs <id> --service <服务>` 看日志；多为环境变量缺失（fields 没填）或数据库连接变量不对 |
 | `require_version` 拦截安装 | 主程序版本低于 `require_version.version`（协议 v2 应用需主程序 `>= 1.11.0`） |
 

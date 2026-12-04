@@ -80,11 +80,11 @@ disable-model-invocation: true
 按所选形态生成文件。务必遵守的硬约定（细节见 `references/config-yml.md`、`references/forms.md`、`references/tools.md`、`references/ui-alignment.md`）：
 
 - **顶层 `config.yml` 只放元数据**：`name`/`description`/`author`/`website`/`tags`（都支持 `en`/`zh`）。标准/镜像型不要把 `fields`/`menu_items`/`permissions`/`hooks` 放顶层——放版本目录（随版本走）。**例外**：纯配置型 D1（如 `ref:mysql-expose-port`）没有版本 `config.yml`，`fields` 直接放顶层。
-- **版本目录 `<版本>/config.yml` 放功能配置**：`fields` / `permissions` / `service_permissions` / `menu_items` / `hooks` / `require_version`（**必须 `>= 1.11.0`**），以及推荐默认带上的 `openapi` / `knowledge_base`。**禁止写已删除的旧字段**（`type`、`url_type`、`immersive`、`capsule.visible/top/right`、`{user_token}`、`{user_id}` 等）。
-- **身份与权限硬规则**：主程序不再发用户登录 token，改发**应用令牌（`dta_`）**。前端调 `await getAppToken()` 放 `Authorization: Bearer <token>` 请求自己后端（绝不放 URL、绝不靠前端传 `x-user-id` 自报身份）；后端只认 `Authorization: Bearer` 并调 `users/info` 反查身份。调其他主程序接口必须在 `permissions` 声明；无人值守后台调用走 `service_permissions` + `POST api/apps/service_token`（`dts_`）。
+- **版本目录 `<版本>/config.yml` 放功能配置**：`fields` / `permissions` / `service_permissions` / `menu_items` / `hooks` / `require_version`（**必须 `>= 1.11.0`**），以及推荐默认带上的 `openapi` / `knowledge_base`。
+- **身份与权限硬规则**：身份认证使用**应用令牌（`dta_`）**。前端每次请求自己后端调 `await getAppToken()` 放 `Authorization: Bearer <token>`（不放 URL、不靠前端传 `x-user-id` 自报身份）；后端只认 `Authorization: Bearer` 并调 `users/info` 反查身份。调其他主程序接口须在 `permissions` 声明；无人值守后台调用走 `service_permissions` + `POST api/apps/service_token`（`dts_`）。
 - **让主程序 AI 能用上你的插件**：适合接入 AI 的插件默认带上对应项——有**值得被调用的后端操作**时声明 `openapi`（`doo app call` 自动带当前用户的 `Authorization: Bearer <应用令牌>`）；有**面向用户、会被问到的用法**时随包带 `knowledge_base` 知识库目录。两者各自独立判断，都没有就都不加。写法见 `references/config-yml.md`。
 - **菜单角标（有「未读/待办」语义时用）**：按 (应用, 菜单, 用户) per-user 生效。`menu_items.key` 定位菜单，`badge_clear_on_open` 默认 `true`（未读语义，打开即清；审批/待办计数语义显式设 `false`），后端用 `DOOTASK_APP_ID` / `APP_SECRET` 调 SDK 的 `setAppBadge` 下推（见 `references/config-yml.md`、`references/tools.md`）。
-- **`docker-compose.yml`**：镜像写 `dootask/<appid>:${PLUGIN_VERSION}`；不对外暴露端口（特殊需求除外）；环境变量来自 fields 与内置变量（容器自动注入 `DOOTASK_APP_ID` 与 `APP_SECRET`；若用 SDK 默认读 `APP_ID` 需在 `environment` 映射 `APP_ID: "${APP_ID}"`）；连主程序后端用服务名 `service`、连主 nginx 用 `nginx`、数据库用 `${DB_*}`。
+- **`docker-compose.yml`**：镜像写 `dootask/<appid>:${APP_VERSION}`；不对外暴露端口（特殊需求除外）；环境变量来自 fields 与内置变量（容器自动注入 `DOOTASK_APPSTORE`、`DOOTASK_APP_ID`、`DOOTASK_APP_VERSION`、`APP_SECRET`；若用 SDK 默认读 `APP_ID` 可在 `environment` 映射 `APP_ID: "${APP_ID}"`）；连主程序后端用服务名 `service`、连主 nginx 用 `nginx`、数据库用 `${DB_*}`。
 - **`nginx.conf`**：`location` 路径必须与 `menu_items.url` 的基础路径一致；反代到容器内部服务名:端口；末尾 `/` 是否加看前端有没有用 basePath 自己接管前缀（Next/TanStack basePath 模式不加，代理/剥前缀模式才加，见 `references/forms.md`）；SSE/WebSocket 关 buffering、带 `Upgrade`/`Connection` 头、调长超时。
 - **直接复用 DooTask 组织架构与宿主能力**：不要自建登录/注册/员工/部门表——业务直接存 DooTask `userid`，角色由 `fields`（`type: user_select`）指定，选人用 `selectUsers`、选图用 `selectImage`、点头像/人名调 `openUserCard`；宿主内轻提示与纯确认/输入弹窗优先走 `@dootask/tools` 的 `toast.*` / `dialog.*`（脱离宿主再降级本地组件）。
 - **UI 对齐主程序（沉浸式与样式规范，详见 `references/ui-alignment.md`）**：
@@ -102,7 +102,7 @@ disable-model-invocation: true
 
 ### 5. 本地构建镜像（镜像型形态）
 
-按 `.build.yml` 本地构建，**镜像 tag 必须等于将要安装的版本号**（compose 里 `${PLUGIN_VERSION}` 会被替换成该版本），否则安装时找不到镜像：
+按 `.build.yml` 本地构建，**镜像 tag 必须等于将要安装的版本号**（compose 里 `${APP_VERSION}` 会被替换成该版本），否则安装时找不到镜像：
 
 ```bash
 scripts/build_image.sh <插件目录> <版本号>

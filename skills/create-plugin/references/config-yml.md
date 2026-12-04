@@ -12,13 +12,13 @@
   - [require_version / conflict_version / require_apps / conflict_apps / upgrade_notice](#require_version--conflict_version--require_apps--conflict_apps--upgrade_notice)
   - [openapi / knowledge_base（接入主程序 AI）](#openapi--knowledge_base接入主程序-ai)
   - [extensions（仅官方应用）](#extensions仅官方应用)
-- [docker-compose.yml 内置变量](#docker-composeyml-内置变量)
+- [docker-compose.yml 内置变量与容器注入](#docker-composeyml-内置变量与容器注入)
 
 ---
 
 DooTask 插件有两层 `config.yml`：顶层（应用元数据）和版本目录（功能配置）。版本目录里的同名键会**覆盖**顶层。
 
-> 协议版本 **2**（主程序 `>= 1.11.0`）**不兼容旧字段**。以下旧字段已彻底删除，切勿再写：`type`、`url_type`（`iframe`/`inline`/`*_blank`）、`immersive`、`width`、`panel`、`transparent`、`disable_scope_css`、`keep_alive`、`auto_dark_theme`、`only_admin`、`props`、`capsule.visible`、`capsule.top`、`capsule.right`，以及 URL 里的 `{user_id}` / `{user_token}` / `{user_nickname}` / `{user_email}` / `{user_avatar}`。
+> 仅适用协议 v2（主程序 `>= 1.11.0`）：勿用 1.x 的 `type`/`url_type`/`immersive`/`capsule.visible`/`{user_token}`/`{user_id}`。
 
 ## 顶层 config.yml（只放元数据）
 
@@ -71,7 +71,7 @@ fields:
     description:               # 可选
       en: Ensure this port is open
       zh: 请确保端口已开放
-    type: number               # number | text | password | select | user_select
+    type: number               # number | text | password | select | user_select | switch
     required: true             # 可选，默认 false
     default: 3306              # 默认值
     options:                   # 仅 select：
@@ -84,7 +84,7 @@ fields:
 - `$random:N:hex` / `:alpha` / `:num` —— 指定字符集
 - `$uuid` —— UUID v4
 
-`type: user_select` 让管理员选 DooTask 用户，值为逗号分隔的用户 ID 列表（常用于「指定管理员」或配合 `visible_to: "${FIELD_NAME}"`）。
+`type: user_select` 让管理员选 DooTask 用户，值为逗号分隔的用户 ID 列表（常用于「指定管理员」或配合 `visible_to: "${FIELD_NAME}"`）；`type: switch` 为布尔开关，值为 `true`/`false`。
 
 ### permissions 与 service_permissions（接口权限）
 
@@ -149,9 +149,9 @@ menu_items:
 - **`key` 必填且不可改**：决定网页整页路由 `/manage/apps/:appid/:key`、记住打开方式/窗口大小、角标定位以及 `openApp(appid, key)` 引用。
 - **`location` 可选**：省略时不进任何菜单，只能由 `openApp`、消息链接或主程序入口带参打开（如详情页）；离开即关、不保活、不进「已打开的应用」。
 - **`visible_to` 的 `${字段名}` 必须加引号**：`visible_to: "${ADMIN_IDS}"`。不加引号时若字段为空会被 YAML 当成缺省而变成所有人可见；加引号为空时谁都看不到。
-- **`url` 占位符**：仅支持 `{system_lang}`、`{system_theme}`、`{system_base_url}` 以及 `{字段名}`（如 `{PORT}`）。**严禁再写 `{user_token}`、`{user_id}` 等用户占位符**——身份统一通过 `@dootask/tools` 的 `getAppToken()` / `getUserInfo()` 获取。
-- **窗口保活**：由主程序按呈现方式统一管理（收起/切走最多保留 5 个），应用无需也无法配 `keep_alive`。
-- **消息卡片跳应用与入口复用**：机器人发给主程序的消息里要打开插件页面，使用 `data-app-id` / `data-app-key` / `data-app-query`（替代旧 `.open-micro-app`）；详情页尽量复用主入口带 query 参数直达（返回可顺畅回列表），少开碎片化详情窗口。
+- **`url` 占位符**：支持 `{system_lang}`、`{system_theme}`、`{system_base_url}` 以及 `{字段名}`（如 `{PORT}`）；用户身份统一通过 `@dootask/tools` 的 `getAppToken()` / `getUserInfo()` 获取，不放 URL。
+- **窗口保活**：由主程序按呈现方式统一管理保活与销毁，应用无需配置。
+- **消息卡片跳应用与入口复用**：机器人消息触发打开应用使用 `data-app-id` / `data-app-key` / `data-app-query`；详情页尽量复用主入口带 query 参数直达（返回可顺畅回列表），少开碎片化详情窗口。
 
 #### 菜单角标（key + badge_clear_on_open）
 
@@ -199,7 +199,7 @@ hooks:
 可用环境变量：
 - 通用：`APP_ID`、`APP_NAME`、`ACTION`、`PHASE`、`MAIN_VERSION`
 - 卸载：`DELETE_DATA=true|false`；升级：`PREV_VERSION`
-- 操作者（仅 `install`/`upgrade`/`uninstall`）：`ACTOR_ID`、`ACTOR_EMAIL`、`ACTOR_NAME`、`ACTOR_ROLE`（**不再提供 `ACTOR_TOKEN`**）
+- 操作者（仅 `install`/`upgrade`/`uninstall`）：`ACTOR_ID`、`ACTOR_EMAIL`、`ACTOR_NAME`、`ACTOR_ROLE`
 - 用户事件：`USER_ID`、`USER_EMAIL`、`USER_NAME`、`USER_ROLE`、`USER_TEL`、`USER_PROFESSION`、`USER_BIRTHDAY`、`USER_ADDRESS`、`USER_INTRODUCTION`、`USER_DEPARTMENTS`（JSON 数组）、`USER_EVENT`、`USER_CHANGED_FIELDS`
 - 应用广播事件：`EVENT_APP_ID`（被操作的应用 ID；`APP_ID` 仍是订阅方自身）、`INSTALLED_APPS`（已安装应用清单 JSON）
 
@@ -257,16 +257,20 @@ knowledge_base: ./ai-kb          # 结构 <语言>/<类型>/<功能>/*.md，每�
 
 主程序协议 v2 支持扩展声明（`extensions.entry` + `contributes` 挂载点，如 `task.detail.block`、`message.card` 等）与结构化消息卡片（`api/apps/card/send|update`）。扩展目前**仅对官方应用开放**，普通社区插件无需配置；详见 `ref:appstore-docs` 或主程序 `docs/microapp-window/contract.md`。
 
-## docker-compose.yml 内置变量
+## docker-compose.yml 内置变量与容器注入
+
+**Compose 模板变量**（安装时展开）：
 
 | 变量 | 说明 |
 | --- | --- |
-| `${PLUGIN_VERSION}` | 当前安装版本号（= 版本目录名），镜像 tag 用它 |
-| `${APP_ID}` / `${APP_VERSION}` | 应用 ID / 版本（容器还会自动注入环境变量 `DOOTASK_APP_ID` 与独立密钥 `APP_SECRET`） |
-| `${APP_BASE_PATH}` / `${APP_VERSION_PATH}` | 应用目录（`../`） / 版本目录（`./`） |
+| `${APP_VERSION}` | 当前安装版本号（= 版本目录名），镜像 tag 用它（历史别名 `${PLUGIN_VERSION}` 仍兼容） |
+| `${APP_ID}` / `${APP_SECRET}` | 应用 ID / 应用独立密钥（区别于主程序全局 `APP_KEY`） |
+| `${APP_BASE_PATH}` / `${APP_VERSION_PATH}` / `${APP_CONFIG_PATH}` | 应用目录（`../`） / 版本目录（`./`） / 应用配置目录 |
 | `${ROOT_PATH}` / `${DOCKER_PATH}` / `${PUBLIC_PATH}` | 主程序工作目录 / docker 目录 / public 目录 |
 | `${DB_HOST}` `${DB_PORT}` `${DB_DATABASE}` `${DB_USERNAME}` `${DB_PASSWORD}` `${DB_PREFIX}` | 主程序数据库连接 |
-| `${APP_KEY}` `${TIMEZONE}` | 主程序全局密钥 / 时区（插件鉴权用独立 `APP_SECRET`，不要用 `APP_KEY`） |
+| `${TIMEZONE}` | 主程序时区 |
 | `${字段名}` | `fields` 里定义的字段值 |
+
+**容器自动注入的环境变量**（无需在 compose 中声明即可在容器内直接读取）：`DOOTASK_APPSTORE=true`、`DOOTASK_APP_ID`、`DOOTASK_APP_VERSION`、`APP_SECRET`。
 
 容器间网络：主程序后端服务名 `service`，主 nginx 服务名 `nginx`。变量插值遵循 docker compose 规范：`${VAR:-默认}`、`${VAR:?报错}`、字面量 `$` 写 `$$`。可在版本目录放 `.env` 提供默认值。
