@@ -44,9 +44,11 @@ git tag --sort=-creatordate | head -5   # 看已发版本
 
 若仓库有 `ci.yml`（如 asset-hub）：推 tag 不重跑 lint/test，先确认最新 push 跑绿——`gh run list --workflow=ci.yml --limit 3`。
 
-### 2. 更新中英双语 CHANGELOG（在占位目录里）
+### 2. 更新中英双语 CHANGELOG（与按需维护 `upgrade_notice`）
 
 编辑 `dootask-plugin/version/CHANGELOG.md` 和 `dootask-plugin/version/CHANGELOG_zh.md`，按主 `SKILL.md` 的 CHANGELOG 规范。
+
+检查 `dootask-plugin/version/config.yml` 里的 `upgrade_notice`：本次若有不兼容改动或数据迁移需在升级前提醒用户，在此补充中英多语言 `upgrade_notice`；**若上一版写过而本次不再需要，务必删掉**（B 型复用同一个 `version/` 目录，不删会一直带到后续版本）。
 
 ### 3. 提交 CHANGELOG（及代码）推 main
 

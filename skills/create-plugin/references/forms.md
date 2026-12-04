@@ -76,7 +76,10 @@ export default nextConfig;
 ### src/Dockerfile（多阶段，参照 asset-hub）
 
 ```dockerfile
-FROM node:20 AS builder
+# syntax=docker/dockerfile:1
+# 纯 JS/TS 构建阶段用 --platform=$BUILDPLATFORM，避免 CI 多架构（arm64）下 QEMU 模拟运行 Node 挂起或极慢
+# 若依赖含原生二进制编译（如 better-sqlite3），该安装阶段需保持目标平台或改在 runner 阶段准备
+FROM --platform=$BUILDPLATFORM node:20 AS builder
 WORKDIR /app
 RUN corepack enable pnpm
 COPY package.json pnpm-lock.yaml ./
@@ -138,6 +141,10 @@ location /apps/<appid>/ {
 - **前端**：用一个 Bridge 模块/组件（客户端动态 `import('@dootask/tools')`）在最外层握手一次（`ready()` 或 `isHosted()`），同步主题（`getTheme`/`onThemeChange`）、安全区（`getSafeArea`/`onSafeAreaChange`）与胶囊位置（`getCapsuleRect`/`onCapsuleChange`）；脱离宿主（`DooTaskError` 且 `code === 'unsupported'`）时自动降级。
 - **鉴权**：菜单 `url` 只带 `?theme={system_theme}&lang={system_lang}`（**不带 `{user_token}`**）。前端调用自己后端时每次 `await getAppToken()` 放 `Authorization: Bearer <token>`；后端提取 Bearer 令牌，用 `DooTaskClient` 调 `users/info` 反查真实用户（带 60 秒短缓存，绝不信任前端自报的 `x-user-id`）。
 - **下载**：导出/附件下载走后端签发的短时一次性链接交给 `download(url)`，URL 不带令牌。
+- **高频工程避坑**：
+  - **容器内定时任务（cron）鉴权**：切勿让 cron 带裸 `x-user-id` 请求自己接口，改用容器内随机生成的 `x-cron-secret`；后台主动发通知走机器人令牌或 `service_permissions` + `dts_` 后台服务令牌。
+  - **SSR 偏好与草稿**：从 `localStorage` 恢复视图模式（如简洁/详细）时注意避免 SSR 首帧与客户端 hydration 不一致（客户端渲染后再切或 client-only）；长表单建议按 `userid` 自动存 `localStorage` 草稿（提交后清空、展示「已恢复 · 清空」），防止切后台被系统回收丢数据。
+  - **Radix Select 空值**：Radix Select 不允许 `<SelectItem value="">`，若表单选项含空值需用内部哨兵值转换，否则打开即崩溃。
 - **最小示例**：首页 `ready()` + `getUserInfo()` 显示当前用户名，并带上 `Authorization: Bearer ${await getAppToken()}` 调一次 `/apps/<appid>/api/ping` 验证后端反查用户成功。API 速查见 `references/tools.md`，样式规范见 `references/ui-alignment.md`。
 
 ### 变体

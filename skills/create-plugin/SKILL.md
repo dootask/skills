@@ -86,11 +86,12 @@ disable-model-invocation: true
 - **菜单角标（有「未读/待办」语义时用）**：按 (应用, 菜单, 用户) per-user 生效。`menu_items.key` 定位菜单，`badge_clear_on_open` 默认 `true`（未读语义，打开即清；审批/待办计数语义显式设 `false`），后端用 `DOOTASK_APP_ID` / `APP_SECRET` 调 SDK 的 `setAppBadge` 下推（见 `references/config-yml.md`、`references/tools.md`）。
 - **`docker-compose.yml`**：镜像写 `dootask/<appid>:${PLUGIN_VERSION}`；不对外暴露端口（特殊需求除外）；环境变量来自 fields 与内置变量（容器自动注入 `DOOTASK_APP_ID` 与 `APP_SECRET`；若用 SDK 默认读 `APP_ID` 需在 `environment` 映射 `APP_ID: "${APP_ID}"`）；连主程序后端用服务名 `service`、连主 nginx 用 `nginx`、数据库用 `${DB_*}`。
 - **`nginx.conf`**：`location` 路径必须与 `menu_items.url` 的基础路径一致；反代到容器内部服务名:端口；末尾 `/` 是否加看前端有没有用 basePath 自己接管前缀（Next/TanStack basePath 模式不加，代理/剥前缀模式才加，见 `references/forms.md`）；SSE/WebSocket 关 buffering、带 `Upgrade`/`Connection` 头、调长超时。
+- **直接复用 DooTask 组织架构与宿主能力**：不要自建登录/注册/员工/部门表——业务直接存 DooTask `userid`，角色由 `fields`（`type: user_select`）指定，选人用 `selectUsers`、选图用 `selectImage`、点头像/人名调 `openUserCard`；宿主内轻提示与纯确认/输入弹窗优先走 `@dootask/tools` 的 `toast.*` / `dialog.*`（脱离宿主再降级本地组件）。
 - **UI 对齐主程序（沉浸式与样式规范，详见 `references/ui-alignment.md`）**：
-  - `body` 透明透出主程序画布，`html` 的 `color-scheme` 跟随主题（避免深色下 iframe 垫白底）；颜色对齐主程序 `tokens.css`（主题绿，别留 shadcn 默认黑/白）；
-  - 沉浸式（`chrome: immersive`）下顶栏通过 `getCapsuleRect()` / `onCapsuleChange()` 与右上角胶囊同一条中线并让开右侧，**别用写死像素避让**；
-  - 移动端安全距离用 `getSafeArea()` / `onSafeAreaChange()` 让位、**别用 CSS `env()`**；
-  - 弹层/抽屉打开时登记 `onNativeBack()`，有未保存更改时登记 `onBeforeClose()`。
+  - `body` 透明透出主程序画布，`html` 的 `color-scheme` 跟随主题；颜色只用主程序 `tokens.css` 主题 token（主题绿，别留 shadcn 默认黑/白，别堆 `dark:` 变体）；
+  - 沉浸式（`chrome: immersive`）下顶栏通过 `getCapsuleRect()` / `onCapsuleChange()` 与右上角胶囊同一条中线并让开右侧，弹层通过 `--overlay-top` 与 `collisionPadding` 避让胶囊与刘海；
+  - 移动端安全距离用 `getSafeArea()` / `onSafeAreaChange()` 让位、**别用 CSS `env()`**；窄屏（`< 768px`）标题只出现一处、表格转色块卡片、筛选收进筛选按钮；
+  - 用全局集中返回层（如 `connectBackLayers`）统一接管 `onNativeBack()`，不要在各弹窗散落拦截，绝不借 `onBeforeClose()` 拦返回。
 - **`CHANGELOG.md` + `CHANGELOG_zh.md`**：首版写一句初始化说明即可。
 - **`logo`**：放一个占位 `logo.svg`（提醒用户替换为真实 logo）。
 - **`README.md` + `README_zh.md`**：这是 AppStore 展示文案，不是开发说明。

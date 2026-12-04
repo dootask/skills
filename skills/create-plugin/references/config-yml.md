@@ -9,7 +9,7 @@
   - [menu_items（窗口入口）](#menu_items窗口入口)
   - [origins（外部打开应用的域名白名单）](#origins外部打开应用的域名白名单)
   - [hooks（生命周期脚本）](#hooks生命周期脚本)
-  - [require_version / conflict_version / require_apps / conflict_apps](#require_version--conflict_version--require_apps--conflict_apps)
+  - [require_version / conflict_version / require_apps / conflict_apps / upgrade_notice](#require_version--conflict_version--require_apps--conflict_apps--upgrade_notice)
   - [openapi / knowledge_base（接入主程序 AI）](#openapi--knowledge_base接入主程序-ai)
   - [extensions（仅官方应用）](#extensions仅官方应用)
 - [docker-compose.yml 内置变量](#docker-composeyml-内置变量)
@@ -52,6 +52,7 @@ require_version:      # 主程序版本要求（新版协议必填 ">= 1.11.0"�
 conflict_version:     # 冲突的已装版本
 require_apps:         # 依赖的其他应用
 conflict_apps:        # 冲突的其他应用
+upgrade_notice:       # 仅版本目录生效：升级到此版本前的弹框提示
 openapi:              # 后端 OpenAPI 规范（启用 doo app call）
 knowledge_base:       # 产品内 AI 助手知识库目录
 ```
@@ -150,6 +151,7 @@ menu_items:
 - **`visible_to` 的 `${字段名}` 必须加引号**：`visible_to: "${ADMIN_IDS}"`。不加引号时若字段为空会被 YAML 当成缺省而变成所有人可见；加引号为空时谁都看不到。
 - **`url` 占位符**：仅支持 `{system_lang}`、`{system_theme}`、`{system_base_url}` 以及 `{字段名}`（如 `{PORT}`）。**严禁再写 `{user_token}`、`{user_id}` 等用户占位符**——身份统一通过 `@dootask/tools` 的 `getAppToken()` / `getUserInfo()` 获取。
 - **窗口保活**：由主程序按呈现方式统一管理（收起/切走最多保留 5 个），应用无需也无法配 `keep_alive`。
+- **消息卡片跳应用与入口复用**：机器人发给主程序的消息里要打开插件页面，使用 `data-app-id` / `data-app-key` / `data-app-query`（替代旧 `.open-micro-app`）；详情页尽量复用主入口带 query 参数直达（返回可顺畅回列表），少开碎片化详情窗口。
 
 #### 菜单角标（key + badge_clear_on_open）
 
@@ -203,7 +205,7 @@ hooks:
 
 hook 的 `cmd` 由普通 shell 执行，环境变量直接写 `$VAR`；`$$` 转义是 `docker-compose.yml` 专属，别用在 hook 里。
 
-### require_version / conflict_version / require_apps / conflict_apps
+### require_version / conflict_version / require_apps / conflict_apps / upgrade_notice
 
 ```yaml
 require_version:
@@ -224,7 +226,14 @@ require_apps:                    # 依赖应用（纯拦截，不自动安装）
 conflict_apps:                   # 冲突应用（对称生效）
   - id: other-app
     reason: { en: "...", zh: "..." }
+
+# 仅在版本目录 config.yml 生效（根目录不读取、不继承）：跨版本升级时自动汇总所有跨越版本的提示弹框确认
+upgrade_notice:                  # 可选，支持字符串或多语言（纯文本保留换行，不支持 Markdown）
+  en: "0.2.0 changes the data format. Back up before upgrading."
+  zh: "0.2.0 调整了数据格式，升级前请先备份数据。"
 ```
+
+`upgrade_notice` 只起提醒不阻断（全新安装、同版重装不显示）；发布后续无不兼容改动的版本时记得移除，避免旧提示继续带到新版本。
 
 ### openapi / knowledge_base（接入主程序 AI）
 

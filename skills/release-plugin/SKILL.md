@@ -53,7 +53,7 @@ DooTask 插件靠 **推送 tag** 触发 `.github/workflows/release.yml`：（多
 1. **首次发布先确保有工作流**：脚手架新建的插件不带 `.github/workflows/release.yml`，没有就推 tag 也不触发任何发布。缺则先按各型 references 创建（A 型有参数化模板 `assets/release.yml.template`）。
 2. **状态干净**：在 `main`、工作区干净、与 `origin/main` 同步（`git fetch && git status`）；待发布的代码改动先提交推上去。
 3. **定版本号**：`git tag --sort=-creatordate | head` 看已发版本，按 SemVer（patch=bugfix / minor=新功能 / major=破坏性），与用户确认，只增不重复。
-4. **就绪版本目录 + 更新 CHANGELOG**：是否新建目录、目录在哪、CHANGELOG 放哪，**按型号**（A=新建真实版本目录；B=固定占位目录 `version/` 里改）。
+4. **就绪版本目录 + 更新 CHANGELOG（按需写 `upgrade_notice`）**：是否新建目录、目录在哪、CHANGELOG 放哪，**按型号**（A=新建真实版本目录；B=固定占位目录 `version/` 里改）。本次若有不兼容变更或数据迁移需在升级前提醒用户，在版本目录的 `config.yml` 写 `upgrade_notice`（中英多语言，纯文本保留换行）；若上一版写过而本版不再需要，**记得删掉旧的 `upgrade_notice`**，避免带入新版本。
 5. **提交推 main**：若仓库有 `ci.yml`，确认本次提交跑绿（推 tag 不重跑 lint/build）。
 6. **打 tag 推送触发**（不可逆，纯数字 tag）：盯 `gh run watch`。
 7. **验证**：Docker Hub 出现新 tag + DooTask 应用商店对应 appid 版本已更新；提醒用户在 DooTask 管理端「更新应用列表」后强刷浏览器。

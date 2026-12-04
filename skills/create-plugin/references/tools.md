@@ -103,7 +103,7 @@ async function boot() {
 
 ### 界面反馈与选择器
 
-文字由应用自行翻译好再传入，主程序不再替应用翻译。
+**宿主优先原则**：在 DooTask 宿主内，**轻提示（toast）、提示框、纯确认框、带复选框确认框（`dialog.confirmCheck`）、简单输入框（`dialog.input`）应统一优先调用本节 SDK 接口**（与主程序风格完全一致且不被 iframe 裁剪），仅在脱离宿主（`standalone`）时降级到本地 toast/modal 组件；复杂表单才用应用内抽屉/弹窗。文字由应用自行翻译好再传入，主程序不再替应用翻译。
 
 | 接口 | 说明 |
 | --- | --- |
@@ -139,8 +139,8 @@ async function boot() {
 | 接口 | 说明 |
 | --- | --- |
 | `close()` | 应用主动关闭自己（不问 `onBeforeClose`） |
-| `onBeforeClose(cb)` | 登记关闭前询问；`cb` 可异步，返回 `false` 或字符串拦截，返回取消函数 |
-| `onNativeBack(cb, options?)` | 登记返回拦截；`cb` 收到 `{ source: "escape" \| "back" }`，可区分桌面 Esc（只关弹层）与移动返回；`options.indicator`（默认 `true`）控制侧滑指示器；返回取消函数 |
+| `onBeforeClose(cb)` | 登记关闭前询问；`cb` 可异步，返回 `false` 或字符串拦截，返回取消函数（只管关闭，**绝不拿它拦返回**） |
+| `onNativeBack(cb, options?)` | 登记返回拦截；`cb` 收到 `{ source: "escape" \| "back" }`，可区分桌面 Esc（只关弹层）与移动返回；`options.indicator`（默认 `true`）控制侧滑指示器；返回取消函数。**推荐用单一全局返回层模块集中接管**（自动侦测 Radix/vaul 打开弹层 + `pushBackLayer(close, escape)` 子页栈，参照 `ref:crm` 的 `src/src/lib/back-intercept.ts`），不要在各弹窗里散落手写拦截 |
 | `popout()` | 弹出成新标签或独立窗口（要求 `popout: true`） |
 | `openWindow(url, options?)` | 开外部窗口（Electron 为独立窗口，其他端为新标签） |
 | `getPresentation()` / `onPresentationChange(cb)` | 当前呈现方式 `'page' \| 'window'` |
@@ -191,6 +191,7 @@ user = client.get_user_info()
 - 应用令牌只能调用 `permissions` 中声明过的主程序接口（`users/info` 和 `users/basic` 默认放行）。
 - 后端 `DooTaskClient` 对 `dta_` / `dtp_` 自动使用 `Authorization: Bearer`；对历史机器人/用户登录 token 仍兼容 `Token` 头。
 - 生产环境主程序地址用容器网络服务名 `http://nginx`（可通过 `DOOTASK_SERVER` 覆盖以便本地调试）。
+- **头像地址归一化**：服务端经 `http://nginx` 反查到的 `userimg` 常含内部地址前缀或 `{{RemoteURL}}` 占位，返回前端前剥成同域 `/...` 路径（公网地址保留），避免 iframe 内裂图（参照 `ref:crm` 的 `normalizeAvatar`）。
 
 ### 设置菜单角标（setAppBadge）
 

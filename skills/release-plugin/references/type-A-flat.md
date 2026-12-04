@@ -53,7 +53,7 @@ git tag --sort=-creatordate | head   # 看已发版本
 cp -r 0.1.0 0.2.0      # 用实际的上一版 / 新版号
 ```
 
-`0.2.0/` 里的 `config.yml`、`docker-compose.yml`、`nginx.conf` 一般原样保留；只有当本次确有「装机配置字段 / `permissions` / `service_permissions` / `menu_items` / 反代 / `require_version`」变化时才改对应文件。
+`0.2.0/` 里的 `config.yml`、`docker-compose.yml`、`nginx.conf` 一般原样保留；只有当本次确有「装机配置字段 / `permissions` / `service_permissions` / `menu_items` / 反代 / `require_version`」变化时才改对应文件。**注意 `upgrade_notice`**：若上一版写过 `upgrade_notice`，复制到新版后如本次无需提示须删掉；若本版有不兼容变更或数据迁移需提前告知用户，在 `0.2.0/config.yml` 补充 `upgrade_notice`（跨版本升级时商店会自动汇总所有跨越版本的提示弹框确认）。
 
 ### 3. 更新中英双语 CHANGELOG
 
