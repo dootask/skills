@@ -1,18 +1,34 @@
 # 四种插件形态
 
+## 目录
+
+- [形态 A：前后端自建镜像型（默认 JS/TS 单进程全栈）](#形态-a前后端自建镜像型最常见默认走-jsts-单进程全栈)
+  - [扁平布局目录](#扁平布局目录)
+  - [basePath 一致性铁律](#basepath-一致性铁律最容易踩的坑)
+  - [src/Dockerfile](#srcdockerfile多阶段参照-asset-hub)
+  - [docker-compose.yml](#docker-composeyml)
+  - [nginx.conf](#nginxconfnext-basepath-模式最简单)
+  - [DooTask 集成（协议 v2）](#dootask-集成协议-v2)
+  - [变体（TanStack Start / Go / Python）](#变体)
+- [形态 B：代理 + 上游官方镜像型](#形态-b代理--上游官方镜像型)
+- [形态 C：纯前端静态型](#形态-c纯前端静态型)
+- [形态 D：纯配置 / 外部打开型](#形态-d纯配置--外部打开型不写代码或独立站点)
+
+---
+
 每种形态给出：目录结构（**扁平布局**：项目根目录就是 `<appid>/`）、`docker-compose.yml`、`nginx.conf`、构建方式、参照样板。新建项目统一用扁平布局；个别现成项目（asset-hub/kpi/memos）用 `dootask-plugin/` 子目录包裹包内容，那是其历史布局，**照抄它们的 Dockerfile/basePath/nginx/集成写法，但目录落到扁平布局**。
 
-路径里的 `<appid>`、`<版本>` 按实际替换。生成前务必对照参照样板的真实文件校准。下文样板用**带 `ref:` 前缀的代表词**指代（如 `ref:crm`/`ref:asset-hub`），其本地路径与获取方式（本地优先，缺失则 `git clone --depth=1`）统一见 `references/samples.md`。
+路径里的 `<appid>`、`<版本>` 按实际替换。生成前务必对照参照样板**最新版本目录**的真实文件校准。下文样板用**带 `ref:` 前缀的代表词**指代，其本地路径与获取方式统一见 `references/samples.md`。
 
-**默认技术栈（全 JS/TS）**：前端从 **Next.js** 或 **TanStack Start** 二选一（运行时问用户），都配 **shadcn/ui + Tailwind**；**后端不单开**——用框架自带的服务端路由（Next.js 的 `app/api/**/route.ts`、TanStack Start 的 server routes / Nitro），单进程单端口（3000）同时托管页面 + API。两个权威全栈样板：
-- `ref:crm`（**TanStack Start**，**扁平布局,与本技能 1:1**，首选对照）
+**默认技术栈（全 JS/TS）**：前端从 **Next.js** 或 **TanStack Start** 二选一（运行时问用户），都配 **shadcn/ui + Tailwind**（颜色与布局对齐主程序，见 `references/ui-alignment.md`）；**后端不单开**——用框架自带的服务端路由（Next.js 的 `app/api/**/route.ts`、TanStack Start 的 server routes / Nitro），单进程单端口（3000）同时托管页面 + API。两个权威全栈样板：
+- `ref:crm`（**TanStack Start**，**扁平布局，与本技能 1:1**，首选对照）
 - `ref:asset-hub`（**Next.js**，`docs/rules/` 与 `CLAUDE.md` 是权威规范）
 
 ---
 
 ## 形态 A：前后端自建镜像型（最常见，默认走 JS/TS 单进程全栈）
 
-有自己的前端页面 + 后端接口，打成一个 `dootask/<appid>` 镜像。**以 Next.js 单进程全栈为例**（与 TanStack Start 平级，运行时让用户二选一；TanStack 写法见下方变体）：`app/api/**/route.ts` 即后端，一个 `next start` 进程同端口托管页面与 API，不用 Express/Koa、不用双进程。本模式参照样板：`ref:asset-hub`（注意它是 `dootask-plugin/` 包裹布局、**非扁平**，只照抄它的写法，目录仍落到下面的扁平布局；要 1:1 对照扁平结构本身看 `ref:crm`）。
+有自己的前端页面 + 后端接口，打成一个 `dootask/<appid>` 镜像。**以 Next.js 单进程全栈为例**（与 TanStack Start 平级，运行时让用户二选一；TanStack 写法见下方变体）：`app/api/**/route.ts` 即后端，一个 `next start` 进程同端口托管页面与 API，不用 Express/Koa、不用双进程。
 
 ### 扁平布局目录
 
@@ -21,18 +37,21 @@
 ├── config.yml                 # 仅元数据
 ├── logo.svg
 ├── README.md / README_zh.md
+├── AGENTS.md                  # 项目记忆（CLAUDE.md -> AGENTS.md 软链，不进商店包）
 ├── .build.yml                 # image: dootask/<appid> / context: src / dockerfile: src/Dockerfile
 ├── src/                       # Next.js 工程（页面 + app/api 后端 + Dockerfile）
 │   ├── Dockerfile
-│   ├── package.json           # next / react / @dootask/tools / shadcn 等
+│   ├── package.json           # next / react / @dootask/tools@^3.3.0 / shadcn 等
 │   ├── next.config.ts         # basePath: '/apps/<appid>'
 │   ├── app/
-│   │   ├── [locale]/...        # 页面（可选 i18n，参照 asset-hub）
-│   │   └── api/**/route.ts     # 后端接口
+│   │   ├── [locale]/...        # 页面（可选 i18n）
+│   │   └── api/**/route.ts     # 后端接口（Authorization: Bearer <应用令牌>）
 │   ├── components/  lib/  ...
 │   └── ...                      # SQLite 等数据走运行时卷，不进镜像
 └── <版本>/                    # 如 0.1.0
-    ├── config.yml             # fields / menu_items / hooks / require_version
+    ├── config.yml             # fields / permissions / menu_items / require_version(>=1.11.0) / openapi / knowledge_base
+    ├── openapi.yaml           # 后端接口规范（可选，推荐有后端即带上）
+    ├── ai-kb/                 # AI 助手知识库（可选）
     ├── docker-compose.yml
     ├── nginx.conf
     ├── CHANGELOG.md
@@ -44,7 +63,7 @@
 页面与 API 都挂在 `/apps/<appid>` 前缀下，下面**四处必须完全一致**，否则静态资源/路由 404：
 - `next.config.ts` 的 `basePath: '/apps/<appid>'`
 - nginx 的 `location /apps/<appid>/`
-- 版本目录 `config.yml` 里 `menu_items.url`：`apps/<appid>/...`
+- 版本目录 `config.yml` 里 `menu_items.url`：`apps/<appid>/?theme={system_theme}&lang={system_lang}`
 - 前端内部链接交给框架自动加前缀，别手写裸路径
 
 ```ts
@@ -78,7 +97,7 @@ EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
 ```
 
-`.build.yml` 的 `context: src`，所以 Dockerfile 里 `COPY . .` 拷的就是 `src/` 内容。需要开机做迁移/定时任务时，可像 asset-hub 那样换成 `start.sh` 作 `CMD`（先 migrate / 起 cron，再 `exec next start`）。
+`.build.yml` 的 `context: src`，所以 Dockerfile 里 `COPY . .` 拷的就是 `src/` 内容。需要开机做迁移/定时任务时，可换成 `start.sh` 作 `CMD`（先 migrate / 起 cron，再 `exec next start`）。
 
 ### docker-compose.yml
 
@@ -89,6 +108,7 @@ services:
     restart: unless-stopped
     environment:
       - TZ=${TIMEZONE:-PRC}
+      - APP_ID=${APP_ID}                                   # 可选：若 SDK 用默认环境变量读 APP_ID 时映射
       - <APPID>_ADMIN_USER_IDS=${<APPID>_ADMIN_USER_IDS}   # 来自 fields(user_select)
     volumes:
       - <appid>-data:/app/data          # SQLite 等持久化
@@ -96,7 +116,7 @@ volumes:
   <appid>-data:
 ```
 
-不写 `ports`（由主 nginx 反代）；容器内监听 `3000`。需要主程序数据库的话，用内置变量 `${DB_HOST}`/`${DB_PORT}`/`${DB_DATABASE}`/`${DB_USERNAME}`/`${DB_PASSWORD}`（见 `references/config-yml.md`），但 JS/TS 全栈一般自带 SQLite，挂卷即可。
+不写 `ports`（由主 nginx 反代）；容器内监听 `3000`。商店会自动向容器注入 `DOOTASK_APP_ID` 和独立密钥 `APP_SECRET`。需要主程序数据库的话，用内置变量 `${DB_HOST}`/`${DB_PORT}`/`${DB_DATABASE}`/`${DB_USERNAME}`/`${DB_PASSWORD}`（见 `references/config-yml.md`），但 JS/TS 全栈一般自带 SQLite，挂卷即可。
 
 ### nginx.conf（Next basePath 模式，最简单）
 
@@ -111,22 +131,25 @@ location /apps/<appid>/ {
 }
 ```
 
-**两个要点**：① 上游**必须写端口** `:3000`（漏写会默认打到 80 → 502）；② 因为 Next 用 basePath 自己接管了 `/apps/<appid>`，这里 `proxy_pass` **不加末尾 `/`**、不剥前缀——与下文 memos/approve 的「剥前缀」模式正相反。
+**两个要点**：① 上游**必须写端口** `:3000`（漏写会默认打到 80 → 502）；② 因为 Next 用 basePath 自己接管了 `/apps/<appid>`，这里 `proxy_pass` **不加末尾 `/`**、不剥前缀——与下文代理/剥前缀模式正相反。
 
-### DooTask 集成（前端）
+### DooTask 集成（协议 v2）
 
-用一个 Bridge 组件在启动时 `await appReady()` 初始化 `@dootask/tools`，用户上下文从菜单 url 的 `?theme=&lang=&user_id=&user_token=` 取；脱离 DooTask 宿主时自动降级（捕获 `UnsupportedError`）。参照 asset-hub 的 `components/providers/DooTaskBridge.tsx`，API 速查见 `references/tools.md`。**最小示例**：首页 `appReady()` + `getUserInfo()` 显示当前用户名，证明握手成功。
+- **前端**：用一个 Bridge 模块/组件（客户端动态 `import('@dootask/tools')`）在最外层握手一次（`ready()` 或 `isHosted()`），同步主题（`getTheme`/`onThemeChange`）、安全区（`getSafeArea`/`onSafeAreaChange`）与胶囊位置（`getCapsuleRect`/`onCapsuleChange`）；脱离宿主（`DooTaskError` 且 `code === 'unsupported'`）时自动降级。
+- **鉴权**：菜单 `url` 只带 `?theme={system_theme}&lang={system_lang}`（**不带 `{user_token}`**）。前端调用自己后端时每次 `await getAppToken()` 放 `Authorization: Bearer <token>`；后端提取 Bearer 令牌，用 `DooTaskClient` 调 `users/info` 反查真实用户（带 60 秒短缓存，绝不信任前端自报的 `x-user-id`）。
+- **下载**：导出/附件下载走后端签发的短时一次性链接交给 `download(url)`，URL 不带令牌。
+- **最小示例**：首页 `ready()` + `getUserInfo()` 显示当前用户名，并带上 `Authorization: Bearer ${await getAppToken()}` 调一次 `/apps/<appid>/api/ping` 验证后端反查用户成功。API 速查见 `references/tools.md`，样式规范见 `references/ui-alignment.md`。
 
 ### 变体
 
-- **TanStack Start**（1:1 扁平样板 `ref:crm`）：`vite.config.ts` 设 `base: '/apps/<appid>/'`（用 `tanstackStart()` + `nitro` 插件），Dockerfile 多阶段构建后 `CMD ["node", ".output/server/index.mjs"]`、监听 3000。nginx 需**两个 location**：先 `location /apps/<appid>/assets/ { proxy_pass http://<appid>:3000/assets/; }`（剥前缀映射 vite 静态产物，必须放在前面），再 `location /apps/<appid>/ { proxy_pass http://<appid>:3000; }`（SSR + API，不剥前缀）。其余（compose/字段/菜单）一致。
-- **后端用 Go/Python（仅按需）**：参照 `ref:approve`（Go，容器监听 80）、`ref:ai`（Python，监听 5001）。容器监听自己的端口，nginx 写 `proxy_pass http://<appid>:<该端口>`；这类后端常自己处理前缀（可加末尾 `/` 剥前缀），需主程序校验 token 时加 `auth_request` 子请求转发到 `http://service/api/<appid>/verifyToken`（见 `ref:approve` 的 `nginx.conf`）。
+- **TanStack Start**（1:1 扁平样板 `ref:crm`）：`vite.config.ts` 设 `base: '/apps/<appid>/'`（用 `tanstackStart()` + `nitro` 插件），Dockerfile 多阶段构建后 `CMD ["node", ".output/server/index.mjs"]`、监听 3000。nginx 需**两个 location**：先 `location /apps/<appid>/assets/ { proxy_pass http://<appid>:3000/assets/; }`（剥前缀映射 vite 静态产物，必须放在前面），再 `location /apps/<appid>/ { proxy_pass http://<appid>:3000; }`（SSR + API，不剥前缀）。其余（compose/字段/菜单/鉴权）一致。
+- **后端用 Go/Python（仅按需）**：参照 `ref:approve`（Go，容器监听 80）、`ref:ai`（Python，监听 5001）。容器监听自己的端口，nginx 写 `proxy_pass http://<appid>:<该端口>`（是否加末尾 `/` 看后端是否自己处理前缀）。新版 Go/Python 后端同样直接校验请求头的 `Authorization: Bearer <应用令牌>`（调用 `users/info` 反查并短缓存），**不再需要旧版的 nginx `auth_request` 子请求**。
 
 ### 构建
 
 `docker build -t dootask/<appid>:<版本> -f src/Dockerfile src`（`scripts/build_image.sh` 已封装）。
 
-参照样板：`ref:asset-hub`（**Next.js 全栈写法首选参照**，含 `docs/rules/`）、`ref:approve`（Go + MySQL）、`ref:ai`（Python + Vite 前端，单进程 5001 端口同托管 `static/ui` + API）。
+参照样板：`ref:crm`（**TanStack Start 1:1 扁平样板**）、`ref:asset-hub`（**Next.js 全栈样板**，含 `docs/rules/`）、`ref:approve`（Go + MySQL）、`ref:ai`（Python + Vite 前端，单进程 5001 端口同托管 `static/ui` + API）。
 
 ---
 
@@ -139,6 +162,7 @@ location /apps/<appid>/ {
 ├── config.yml
 ├── logo.png
 ├── README*.md
+├── AGENTS.md
 ├── .build.yml                  # 只构建代理镜像 dootask/<appid>
 ├── src/                        # 代理源码（Node/Express 等）
 └── <版本>/
@@ -148,7 +172,7 @@ location /apps/<appid>/ {
     └── CHANGELOG*.md
 ```
 
-`docker-compose.yml`（参照 memos）：
+`docker-compose.yml`（参照 `ref:memos`）：
 
 ```yaml
 services:
@@ -179,7 +203,7 @@ volumes:
 
 `nginx.conf`：把 `/apps/<appid>/` 反代到 `http://<appid>-proxy:7070/`（这里**末尾带 `/` 剥前缀**，因为代理与上游看的是根相对路径）；SSE/WebSocket 单独 `location` 关 buffering、带 `Upgrade`/`Connection`、超时调到 `86400s`。
 
-要点：上游镜像版本**固定写死**（升级上游 = 改这里）；代理负责把 DooTask 的 token 换成上游账号体系的登录态。
+要点：上游镜像版本**固定写死**（升级上游 = 改这里）；入口引导页先用 `@dootask/tools` 握手拿应用令牌（`getAppToken()`）、主题与语言，POST 交给代理用 Bearer 调 `users/info` 校验后换取一次性票据进入上游，**不在 URL 暴露用户令牌**（参照 `ref:memos` 最新实现）。
 
 参照样板：`ref:memos`（包在 `dootask-plugin/` 子目录）。
 
@@ -194,12 +218,13 @@ volumes:
 ├── config.yml
 ├── logo.svg
 ├── README*.md
+├── AGENTS.md
 ├── .build.yml
 ├── src/
 │   ├── Dockerfile              # 构建前端 → 产物交给 nginx:alpine 托管
 │   └── ...(前端工程)
 └── <版本>/
-    ├── config.yml             # 通常只有 menu_items
+    ├── config.yml             # menu_items + permissions（若需调主程序接口）+ require_version(>=1.11.0)
     ├── docker-compose.yml
     ├── nginx.conf
     └── CHANGELOG*.md
@@ -207,13 +232,13 @@ volumes:
 
 `src/Dockerfile` 多阶段：`node` 构建 → 产物 `COPY` 进 `nginx:alpine` 的 `/usr/share/nginx/html`。前端 base path 仍要设成 `/apps/<appid>/`（Vite `base`、或框架对应配置）。`docker-compose.yml` 只有一个服务 `image: dootask/<appid>:${PLUGIN_VERSION}`；容器内 nginx 监听 80，所以版本目录的 `nginx.conf` 写 `proxy_pass http://<appid>:80/`（或省略端口=80）把 `/apps/<appid>/` 反代过去。
 
-前端仍可用 `@dootask/tools` 与主程序交互（见 `references/tools.md`），只是没有自己的后端接口。
+前端仍可用 `@dootask/tools` 与主程序交互（`request()`、`toast`、`dialog`、`selectUsers` 等，见 `references/tools.md`），只是没有自己的后端接口。
 
 参照样板：套形态 A 的前端部分，去掉 `app/api` 与后端进程。
 
 ---
 
-## 形态 D：纯配置 / 外链型（不写代码）
+## 形态 D：纯配置 / 外部打开型（不写代码或独立站点）
 
 两种子情况：
 
@@ -233,6 +258,6 @@ services:
 
 顶层 `config.yml` 可带 `fields`（端口等）。没有 `src/`、`.build.yml`，无需构建镜像。
 
-**D2 纯外链菜单**：连容器都不要，只在 `<版本>/config.yml` 里加一个 `menu_items`，`url` 指向外部地址，模式 `external`。这种插件可能不需要 `docker-compose.yml`/`nginx.conf`。
+**D2 外部打开入口（`external: true`）**：连容器都可不要，只在 `<版本>/config.yml` 里加一个 `menu_items`（`key` 必填、`external: true`、`url` 指向外部地址）。若外部站点也需要接入 `@dootask/tools`（拿应用令牌、主题、弹窗、选人、操作主程序），在 `config.yml` 中配置 `origins: ["https://app.example.com"]` 与 `permissions`，浏览器打开时主程序会走 `launch_code` + `/bridge` 自动完成桥接。
 
 参照样板：`ref:mysql-expose-port`（D1）。

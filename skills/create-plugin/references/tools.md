@@ -1,84 +1,174 @@
-# @dootask/tools 速查（插件 ↔ 主程序交互）
+# @dootask/tools 3.x 速查（协议 v2 · 插件 ↔ 主程序交互）
 
-官方工具库，前端 npm 包 + 后端 Go/Node/Python SDK。当前前端版本约 `1.2.7`（以 npm 实际为准）。源码用代表词 `ref:tools` 指代（前端在 `src/`，后端在 `server/go`、`server/python`、`server/node`，另有 `example/` 示例）；本地路径与获取方式（本地优先，缺失则 `git clone --depth=1 https://github.com/dootask/tools`）见 `references/samples.md`。
+## 目录
+
+- [一个包，两侧：前端（浏览器）≠ 后端（服务端）](#一个包两侧前端浏览器-后端服务端)
+- [前端侧（浏览器 / 窗口 / External）](#前端侧浏览器--窗口--external)
+  - [最小握手与后端鉴权示例](#最小握手与后端鉴权示例)
+  - [环境与状态](#环境与状态)
+  - [身份与主程序接口](#身份与主程序接口)
+  - [界面反馈与选择器](#界面反馈与选择器)
+  - [操作主程序](#操作主程序)
+  - [窗口、返回、离开与关闭](#窗口返回离开与关闭)
+  - [胶囊与安全距离](#胶囊与安全距离)
+  - [错误处理（DooTaskError）](#错误处理dootaskerror)
+- [后端侧（Go / Node / Python SDK）](#后端侧go--node--python-sdk)
+  - [校验用户与以用户身份调用主程序](#校验用户与以用户身份调用主程序)
+  - [设置菜单角标（setAppBadge）](#设置菜单角标setappbadge)
+  - [后台服务令牌（无人值守调用）](#后台服务令牌无人值守调用)
+
+---
+
+官方工具库，前端 npm 包 + 后端 Go/Node/Python SDK，统一版本号发布（当前 `3.3.0`，协议版本 **2**，主程序要求 `>= 1.11.0`）。源码用代表词 `ref:tools` 指代（前端在 `src/`，后端在 `server/go`、`server/python`、`server/node`，另有 `example/` 示例）；本地路径与获取方式见 `references/samples.md`。
+
+> **重要**：`@dootask/tools` 2.x/3.x 是全新协议，**删除了 1.x 的全部旧接口**（`appReady`、`UnsupportedError`、`getUserToken`、`getUserId`、`getThemeName`、`getLanguageName`、`requestAPI`、`message*`、`modal*`、`closeApp`、`backApp`、`interceptBack`、`setCapsuleConfig`、`addMenuClickListener`、`isMicroApp`、`isElectron` 等）。切勿混用旧写法。
 
 ## 一个包，两侧：前端（浏览器）≠ 后端（服务端）
 
-`@dootask/tools` 同一个 npm 包里含**两套互不通用**的东西，**按代码跑在哪决定用哪侧，别混用**：
+`@dootask/tools` 同一个 npm 包里含**两套互不通用**的入口，**按代码跑在哪决定用哪侧**：
 
-- **前端 / 浏览器侧** —— `import { appReady, getUserInfo, ... } from "@dootask/tools"`：微前端桥，拿主程序注入的用户/主题/语言、开对话框、选人等。**依赖 `window`**，在 Next.js / TanStack Start 等 SSR 框架里**必须客户端动态 `import()`（或 client-only）**，否则 SSR 阶段触碰 `window` 直接崩。
-- **后端 / 服务端侧** —— Node：`import { DooTaskClient } from "@dootask/tools"`（同包，另一入口）；以用户 token 调主程序 HTTP API，默认 `server: "http://nginx"`。其它语言：Go `github.com/dootask/tools/server/go`、Python `pip install dootask-tools`（`from dootask import DooTaskClient`）。
+- **前端 / 浏览器侧** —— `import { ready, isHosted, getAppToken, getUserInfo, ... } from "@dootask/tools"`：通过宿主通道（`frame` / `electron` / `app` / `bridge`）拿用户、应用令牌、主题、语言、安全区、胶囊位置，调弹窗/选人/操作主程序。**依赖 `window`**，在 Next.js / TanStack Start 等 SSR 框架里**必须客户端动态 `import()`（或 client-only）**，否则 SSR 阶段触碰 `window` 会崩。
+- **后端 / 服务端侧** —— Node：`import { DooTaskClient } from "@dootask/tools"`（同包导出）；Go：`github.com/dootask/tools/server/go`；Python：`pip install dootask-tools`（`from dootask import DooTaskClient`）。默认连主程序 `http://nginx`，遇到 `dta_`（应用令牌）或 `dtp_`（个人访问令牌）自动用 `Authorization: Bearer` 发送。
 
-判断：浏览器组件里 → 前端侧；route handler / server function / 后端进程里 → 后端侧。参照 `ref:crm` 的 `lib/dootask.ts`（前端，动态 import）与 `lib/dootask-server.ts`（服务端，DooTaskClient）。
+参照 `ref:crm` 的 `src/src/lib/dootask.ts`（前端动态 import + 主题/安全区/胶囊同步）与 `src/src/lib/dootask-server.ts`（服务端 `DooTaskClient` + 令牌校验缓存）。
 
-## 前端
+## 前端侧（浏览器 / 窗口 / External）
 
-安装与引入：
+安装：
 
 ```bash
-npm install @dootask/tools --save
+npm install @dootask/tools@^3.3.0
 ```
+
+### 最小握手与后端鉴权示例
+
+前端在应用最外层握手一次；调自己的后端时**每次调用 `await getAppToken()`** 放 `Authorization: Bearer`（SDK 会在离过期不到 10 分钟时自动续期，应用不用自己缓存令牌）：
 
 ```ts
 import {
-  appReady, getUserInfo, getUserId, getUserToken,
-  getThemeName, getLanguageName, getSystemInfo, getBaseUrl,
-  requestAPI, selectUsers,
-  modalSuccess, modalError, modalConfirm, messageSuccess, messageError,
-  closeApp, backApp, interceptBack,
-  openWindow, openTabWindow, openDialog,
-  setCapsuleConfig, addMenuClickListener, getSafeArea, isMicroApp,
-  UnsupportedError,
+  ready,
+  getUserInfo,
+  getAppToken,
+  getTheme,
+  onThemeChange,
+  DooTaskError,
 } from "@dootask/tools"
-```
 
-最小握手（这就是「最小可跑示例」的核心——装上能看到当前用户名即证明打通）：
-
-```ts
 async function boot() {
   try {
-    await appReady()                    // 必须先等主应用就绪
-    const user = await getUserInfo()    // { userid, nickname, email, userimg, identity, ... }
-    document.body.innerText = `Hello, ${user.nickname}`
+    await ready() // 等握手完成；不在 DooTask 中抛 DooTaskError(code: "unsupported")
+    const [user, theme] = await Promise.all([getUserInfo(), getTheme()])
+    applyTheme(theme)
+    onThemeChange(applyTheme)
+
+    // 调用自己后端：永远用应用令牌 Bearer，绝不从 URL 传 token 或自报 x-user-id
+    const token = await getAppToken()
+    const res = await fetch("/apps/<appid>/api/ping", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    console.log("Hello,", user.nickname, await res.json())
   } catch (e) {
-    if (e instanceof UnsupportedError) {
-      // 不在 DooTask 微前端环境（比如直接浏览器打开），降级处理
-      document.body.innerText = "请在 DooTask 内打开本应用"
-    } else {
-      throw e
+    if (e instanceof DooTaskError && e.code === "unsupported") {
+      // 脱离 DooTask 直接浏览器打开，优雅降级
+      return
     }
+    throw e
   }
 }
-boot()
 ```
 
-调用自己的后端接口：菜单 url 里带了 `{user_token}`，前端从 URL query 取出传给后端；或用 `requestAPI` 调主程序接口。query 参数名自定但**前后端要一致**——真实样板 crm 用 `?theme=&lang=&user_id=&user_token=`（见 `references/config-yml.md` 的 menu_items 示例），前端就读 `user_token`/`user_id`。
+也可以先用 `await isHosted()`（返回 `Promise<boolean>`，不抛错）判断是否运行在 DooTask 内。
 
-要点：所有方法返回 Promise；环境检测类 `isMicroApp()`/`isElectron()` 返回 boolean 不抛异常；`openWindow` 类仅特定客户端有效。
+### 环境与状态
 
-**生产级模式（参照 asset-hub）**：用一个 Bridge 组件（如 `components/providers/DooTaskBridge.tsx`）在应用最外层 `await appReady()` 一次，把用户/主题/语言放进 context 供全局用；用户上下文走菜单 url 的标准参数 `?theme={system_theme}&lang={system_lang}&user_id={user_id}&user_token={user_token}`；脱离宿主（直接浏览器打开）捕获 `UnsupportedError` 自动降级。后端接口鉴权常用「前端把 user_id/token 放进请求头（如 `x-user-id`），服务端读取」的简单方式。
+| 接口 | 说明 |
+| --- | --- |
+| `ready()` | 等握手完成，返回 `Env`；不在 DooTask 内抛 `unsupported`，协议不匹配抛 `version_mismatch` |
+| `isHosted()` | 是否在 DooTask 内运行，返回 `Promise<boolean>`，不抛错 |
+| `getEnv()` | `{ channel, platform, presentation, mobile, protocol }`（`channel`: `frame` / `inline` / `electron` / `app` / `bridge`） |
+| `capabilities()` / `isSupported(name)` | 查询当前主程序版本与通道是否支持某接口（新接口建议先用 `isSupported` 探测） |
+| `getSystemInfo()` | `{ version, title, baseUrl }` |
+| `getTheme()` / `onThemeChange(cb)` | `'light' \| 'dark'`；`on*` 返回注销函数 |
+| `getLanguage()` / `getLanguageList()` / `onLanguageChange(cb)` | 当前语言与切换监听 |
+| `getSafeArea()` / `onSafeAreaChange(cb)` | `{ top, bottom }`（px，桌面为 0；非沉浸式顶部在主程序标题栏下，`top` 为 0） |
 
-## 右上角胶囊
+### 身份与主程序接口
 
-插件装进主程序弹窗后，右上角会浮一个主程序的「胶囊」条（默认「更多」+「关闭」）盖在页面上。**前端布局别占右上角**，否则被盖住、点击被挡。需要时 `setCapsuleConfig(config)` 调整（按 appid 持久缓存）：
+| 接口 | 说明 |
+| --- | --- |
+| `getAppToken()` | 返回应用令牌字符串（`dta_...`，2 小时有效，SDK 自动续期）；给应用调自己后端用 |
+| `getUserInfo()` | 当前用户信息 `{ userid, nickname, email, userimg, identity, ... }` |
+| `fetchUsers(ids)` | 批量查用户基本信息（取代 `fetchUserBasic`） |
+| `request(path, { method, data, headers })` | 调主程序接口（路径不带 `api/`），受 `permissions` 约束，解包返回 `data`；未授权抛 `permission_denied` |
 
-| 字段 | 类型 | 默认 | 说明 |
-| --- | --- | --- | --- |
-| `visible` | `boolean` | `true` | 显隐（自己页面已有导航/关闭时可关） |
-| `top` / `right` | `number` | `10` | 距顶/右像素 |
-| `more_menus` | `Array<{label, value}>` | — | 往「更多」加自定义项 |
+### 界面反馈与选择器
 
-自定义项的点击用 `addMenuClickListener(cb)` 收，`cb` 参数即被点项的 `value`，返回注销函数（卸载时调用）。仅微前端环境有效，非宿主环境会抛 `UnsupportedError`。
+文字由应用自行翻译好再传入，主程序不再替应用翻译。
 
-## 移动端安全距离
+| 接口 | 说明 |
+| --- | --- |
+| `toast.success / error / warning / info(text)` | 轻提示 |
+| `dialog.alert / info / success / warning / error(options)` | 提示弹窗；`options`: `{ title, content, okText, cancelText, okType, width }`，`okType`: `'primary' \| 'danger' \| 'warning'`，`content` 支持 `\n` 换行 |
+| `dialog.confirm(options)` | 确认弹窗，返回 `Promise<boolean>` |
+| `dialog.confirmCheck(options)` | 带复选框的确认弹窗（需 `checkbox: { label, tip?, checked?, danger? }`），返回 `{ confirmed, checked }`（取消时 `checked` 恒为 `false`） |
+| `dialog.input(options)` | 输入弹窗（支持 `value`/`placeholder`/`multiline`/`maxlength`/`numeric`/`okType`），确定返回字符串，取消返回 `null` |
+| `selectUsers(options)` | 选人/选群器（`selected`/`locked`/`disabled`/`max`/`projectId`/`dialogId`/`includeGroups`/`onlyGroups`/`beforeSubmit` 等），返回 `{ users, groups }`；取消抛 `cancelled` |
+| `selectImage(options)` | 打开主程序图片空间选图或上传（`width`/`height`/`crop`），返回 `{ url, path }`；取消抛 `cancelled` |
+| `previewImage(urls, index)` | 打开主程序图片查看器 |
+| `download(url)` | 下载文件；**URL 中不可带应用令牌**，需要鉴权的导出/附件由应用后端签发短时下载链接 |
 
-移动 App 端屏幕顶部（状态栏/刘海）、底部（Home 指示条）会占位，菜单 `immersive: true`（沉浸式）时尤甚；桌面/Web 无此问题。`getSafeArea()` 返回 `{ top, bottom }`（像素，桌面为 `0`）。
+### 操作主程序
 
-**别用 CSS `env(safe-area-inset-*)`**——插件是主程序 WebView 里的嵌套 iframe，`env()` 取不到可靠 inset（主程序自身也用 JS 数值）。跟随主程序：`appReady` 后用 `getSafeArea()` 的 px 让顶/底布局让位（写到 `<html>` 的 CSS 变量供全局消费最省事）。握手取一次，旋转后未必更新。移动沉浸式下右上角胶囊也需在布局上留一条避让带（见「右上角胶囊」）。
+| 接口 | 说明 |
+| --- | --- |
+| `openTask(id)` / `addTask(params?)` | 打开任务或预填新建任务（`{ projectId?, columnId?, name?, content?, times?, owner? }`） |
+| `openDialog(id)` / `openDialogWithUser(userid)` / `createGroup(userids)` | 打开会话或建群 |
+| `openUserCard(userid)` | 打开用户资料卡片（App 里是原生页） |
+| `startMeeting(params?)` / `joinMeeting()` | 发起或加入会议 |
+| `openSearch(keyword?)` | 打开主程序全局搜索 |
+| `openAI(params?)` | 打开 AI 助手（`{ prompt?, send? }`） |
+| `openApp(appid, key, query?)` | 打开某个应用的指定入口 |
 
-## 后端 SDK
+### 窗口、返回、离开与关闭
 
-三种语言能力一致：默认连主程序 `http://nginx`，用前端传来的用户 token 鉴权，可查用户、发消息、操作项目/任务/对话等。
+所有端统一为三种语义，别混淆：
+- **离开**（胶囊 ×、桌面切页面、点遮罩）：转到后台保活（最多留 5 个），**不问 `onBeforeClose`**、不受 `onNativeBack` 拦。
+- **返回**（iOS 侧滑、Android 返回键/手势、浏览器返回、桌面 Esc）：有登记 `onNativeBack` 时触发最后登记的回调（后进先出），否则视为离开（桌面整页按 Esc 未登记时无动作）。
+- **关闭**（胶囊菜单「关闭应用」、侧栏 ×、独立窗口关闭）：询问 `onBeforeClose`，返回 `false` 或提示字符串时主程序弹确认框。
+
+| 接口 | 说明 |
+| --- | --- |
+| `close()` | 应用主动关闭自己（不问 `onBeforeClose`） |
+| `onBeforeClose(cb)` | 登记关闭前询问；`cb` 可异步，返回 `false` 或字符串拦截，返回取消函数 |
+| `onNativeBack(cb, options?)` | 登记返回拦截；`cb` 收到 `{ source: "escape" \| "back" }`，可区分桌面 Esc（只关弹层）与移动返回；`options.indicator`（默认 `true`）控制侧滑指示器；返回取消函数 |
+| `popout()` | 弹出成新标签或独立窗口（要求 `popout: true`） |
+| `openWindow(url, options?)` | 开外部窗口（Electron 为独立窗口，其他端为新标签） |
+| `getPresentation()` / `onPresentationChange(cb)` | 当前呈现方式 `'page' \| 'window'` |
+
+### 胶囊与安全距离
+
+- `getCapsuleRect()` / `onCapsuleChange(cb)`：返回 `{ top, right, width, height }`（`top` **已含安全区**；非沉浸式时全为 `0`）。沉浸式应用据此写入 CSS 变量，让顶栏与胶囊同一条中线、右侧让开胶囊（完整做法见 `references/ui-alignment.md`）。
+- `setCapsulePosition(position | null)`：沉浸式下临时移动胶囊（如宽屏打开侧边抽屉时移到抽屉标题行），传 `null` 恢复默认；换呈现/转屏/重载自动恢复。
+- `setCapsuleMenus(menus)` / `onCapsuleMenu(cb)`：动态修改胶囊「···」里的菜单项并监听点击（`value`）。
+- `getSafeArea()` / `onSafeAreaChange(cb)`：**不要用 CSS `env(safe-area-inset-*)`**（嵌套 iframe 中不可靠），用 `getSafeArea()` + `onSafeAreaChange()` 同步到 CSS 变量给顶底布局让位。
+
+### 错误处理（DooTaskError）
+
+所有失败统一抛 `DooTaskError`，按 `err.code` 判断：
+`unsupported`（环境/接口不支持）、`cancelled`（用户取消选人等）、`permission_denied`（未在 `permissions` 声明）、`api_error`（主程序接口失败，`data` 为 `{ ret, msg, data }`）、`invalid_args`、`timeout`、`version_mismatch`、`auth_failed`（令牌或 `launch_code` 失效）。
+
+## 后端侧（Go / Node / Python SDK）
+
+### 校验用户与以用户身份调用主程序
+
+后端从 `Authorization: Bearer <应用令牌>` 提取令牌（前端请求与 `doo app call` 都是同一格式），构造 `DooTaskClient` 调 `getUserInfo()` 反查真实用户（可按令牌做 60 秒短缓存；**严禁信任前端自报的 `x-user-id` 等头**）：
+
+**Node** —— `import { DooTaskClient } from "@dootask/tools"`
+
+```ts
+const client = new DooTaskClient({ token, server: "http://nginx", timeoutMs: 10_000 })
+const user = await client.getUserInfo()
+```
 
 **Go** —— `go get github.com/dootask/tools/server/go`
 
@@ -89,13 +179,6 @@ client := dootask.NewClient(token, dootask.WithServer("http://nginx"))
 user, err := client.GetUserInfo()
 ```
 
-**Node** —— `import { DooTaskClient } from "@dootask/tools"`
-
-```ts
-const client = new DooTaskClient({ token, server: "http://nginx", timeoutMs: 10_000 })
-const user = await client.getUserInfo()
-```
-
 **Python** —— `pip install dootask-tools`
 
 ```python
@@ -104,34 +187,43 @@ client = DooTaskClient(token=token, server="http://nginx")
 user = client.get_user_info()
 ```
 
-常用方法（各语言命名风格不同，能力一致）：`getUserInfo` / `sendMessage` / `sendMessageToUser` / `createProject` / `createTask` / `updateTask` / `getTaskList` / `createGroup` / `getDialogList`。
-
-鉴权流：前端 `getUserToken()` 或菜单 url 的 `{user_token}` → 传到后端 → 后端用该 token 构造 SDK client → 以该用户身份调主程序。生产环境主程序地址用服务名 `http://nginx`，无需显式配置。
+注意：
+- 应用令牌只能调用 `permissions` 中声明过的主程序接口（`users/info` 和 `users/basic` 默认放行）。
+- 后端 `DooTaskClient` 对 `dta_` / `dtp_` 自动使用 `Authorization: Bearer`；对历史机器人/用户登录 token 仍兼容 `Token` 头。
+- 生产环境主程序地址用容器网络服务名 `http://nginx`（可通过 `DOOTASK_SERVER` 覆盖以便本地调试）。
 
 ### 设置菜单角标（setAppBadge）
 
-给指定用户在某个菜单上设数字角标或红点，配合 `config.yml` 的 `menu_items.key` / `badge_clear_on_open` 用（角标语义见 `references/config-yml.md` 的「菜单角标」）。角标按 **(应用, 菜单, 用户)** per-user 维度，插件未打开也生效（后端推送 + 用户登录初始同步）。
+应用级操作（不代表具体用户），使用每应用独立密钥 `APP_SECRET` 与应用 ID 鉴权（底层 `POST api/apps/badge/set`）。
 
-**这是应用级操作、不是用户身份操作**，鉴权走**应用密钥**而非用户 token：每个已安装应用注入两个内置环境变量——`APP_ID`（应用 ID）与 `APP_SECRET`（**每应用独立**的密钥，区别于全局共享的 `APP_KEY`），后端用它们构造 client 即可。底层是 `POST api/apps/badge/set`（应用密钥鉴权），用 SDK 封装好的方法即可，无需手拼请求。
-
-三端命名按各自风格，签名一致——给 `userid`（用户 ID，可传数组批量设置）在某菜单设角标：
+容器启动时应用商店自动注入环境变量 `DOOTASK_APP_ID` 和 `APP_SECRET`。注意 SDK 默认读环境变量 `APP_ID` 和 `APP_SECRET`——构造客户端时**显式传 `appid: process.env.DOOTASK_APP_ID`**，或在 `docker-compose.yml` 的 `environment` 中映射 `APP_ID: "${APP_ID}"`。
 
 ```ts
-// Node —— appid/secret 缺省取环境变量 APP_ID / APP_SECRET（插件容器内置），也可显式传入
-const app = new DooTaskClient({ token: "", server: "http://nginx" })
-await app.setAppBadge(userid, { count: 5, menuKey: "approve" })  // 数字角标
-await app.setAppBadge(userid, { dot: true })                      // 红点（menuKey 省略 = 应用第一个菜单）
-await app.setAppBadge(userid, { count: 0, dot: false })           // 清除（count=0 且 dot=false）
+// Node
+const app = new DooTaskClient({
+  token: "",
+  server: "http://nginx",
+  appid: process.env.DOOTASK_APP_ID || process.env.APP_ID,
+  secret: process.env.APP_SECRET,
+})
+await app.setAppBadge(userid, { count: 5, menuKey: "home" })  // 数字角标
+await app.setAppBadge(userid, { dot: true })                   // 红点（menuKey 省略 = 第一个菜单）
+await app.setAppBadge(userid, { count: 0, dot: false })        // 清除（每次调用整体覆盖）
 ```
 
 ```go
-client.SetAppBadge(userid, dootask.AppBadgeOptions{Count: 5, MenuKey: "approve"})
+// Go
+client.SetAppBadge(userid, dootask.AppBadgeOptions{Count: 5, MenuKey: "home"})
 ```
 
 ```python
-client.set_app_badge(userid, count=5, menu_key="approve")
+# Python
+client.set_app_badge(userid, count=5, menu_key="home")
 ```
 
-参数：`count`（数字角标）/ `dot`（红点）/ `menuKey`（菜单标识，对应 `menu_items.key`，**留空 = 应用第一个菜单**）。**清除语义**：`count=0` 且 `dot=false` 即清除该角标。
+### 后台服务令牌（无人值守调用）
 
-何时由插件主动调：`badge_clear_on_open: false`（计数语义，如审批中心）的菜单，角标真值归插件——业务变化后（新审批进来、审批人批完）插件重算待办数并 `setAppBadge` 下推。`badge_clear_on_open: true`（未读语义）的菜单打开即被主程序自动清零，插件通常只在有新内容时推一次。
+当后端需要在无用户在线时定时同步或处理回调：
+1. 在 `config.yml` 声明 `service_permissions`（如 `system/setting/aibot`）；
+2. 用内置 `DOOTASK_APP_ID` 与 `APP_SECRET` 调 `POST http://nginx/api/apps/service_token`（请求体 `{ appid, secret }`），换取 2 小时有效的 `dts_` 后台服务令牌；
+3. 调用主程序接口时放请求头 `Authorization: Bearer <dts_...>`（不冒充任何用户身份；升级或卸载应用后旧令牌自动作废）。

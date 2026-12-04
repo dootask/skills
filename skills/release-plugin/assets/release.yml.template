@@ -6,7 +6,7 @@ name: Release
 #   2) 打包根级插件元数据 + 真实版本目录，发布到 DooTask 应用商店（appid: __APPID__）
 #
 # 生成时需替换的占位符：
-#   __APPID__          appstore-action 的 appid（= config.yml 的 appid，通常等于仓库名）
+#   __APPID__          appstore-action 的 appid（通常等于仓库目录名）
 #   __BUILD_CONTEXT__  docker build 上下文（读 .build.yml 的 context，脚手架标准为 src）
 #   __DOCKERFILE__     Dockerfile 路径（读 .build.yml 的 dockerfile，脚手架标准为 ./src/Dockerfile）
 # 镜像名无需填：自动取 ${DOCKER_USERNAME}/<仓库名>（前提：仓库名=appid、Docker 组织账号=dootask）。

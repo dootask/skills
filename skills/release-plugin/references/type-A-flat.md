@@ -8,7 +8,7 @@
 
 发布推 tag 触发 `release.yml`：多架构（amd64+arm64）构建镜像推 Docker Hub（crm 是 `dootask/crm`），再打包**根目录元数据 + `<tag>/` 版本目录**发布到 AppStore。常规 push / PR 只跑 `ci.yml`（lint + build），不发布。
 
-镜像名 / 路径 / appid 从仓库读：`config.yml` 里的 appid，镜像名见 `<版本>/docker-compose.yml` 的 `image:`（crm = `dootask/crm`，路径 `/apps/crm`，appid `crm`）。
+镜像名 / 路径 / appid 从仓库读：appid 通常等于仓库/目录名，镜像名见 `<版本>/docker-compose.yml` 的 `image:`（crm = `dootask/crm`，路径 `/apps/crm`，appid `crm`）。
 
 ## 首次发布：仓库还没有 `.github/workflows/release.yml` 时
 
@@ -20,7 +20,7 @@ ls .github/workflows/release.yml 2>/dev/null || echo "缺工作流，需先创�
 
 没有就用本技能内置模板 `assets/release.yml.template` 创建，按本仓库填 3 处占位符：
 
-- `__APPID__` → appid（读 `config.yml` 的 appid，通常等于仓库目录名）
+- `__APPID__` → appid（通常等于仓库目录名，与 `<版本>/nginx.conf` 的 `/apps/<appid>` 及镜像名后缀一致）
 - `__BUILD_CONTEXT__` → 构建上下文（读 `.build.yml` 的 `context`，脚手架标准为 `src`）
 - `__DOCKERFILE__` → Dockerfile 路径（读 `.build.yml` 的 `dockerfile`，脚手架标准为 `./src/Dockerfile`）
 
@@ -53,7 +53,7 @@ git tag --sort=-creatordate | head   # 看已发版本
 cp -r 0.1.0 0.2.0      # 用实际的上一版 / 新版号
 ```
 
-`0.2.0/` 里的 `config.yml`、`docker-compose.yml`、`nginx.conf` 一般原样保留；只有当本次确有「装机配置字段 / 反代 / require_version」变化时才改对应文件。
+`0.2.0/` 里的 `config.yml`、`docker-compose.yml`、`nginx.conf` 一般原样保留；只有当本次确有「装机配置字段 / `permissions` / `service_permissions` / `menu_items` / 反代 / `require_version`」变化时才改对应文件。
 
 ### 3. 更新中英双语 CHANGELOG
 

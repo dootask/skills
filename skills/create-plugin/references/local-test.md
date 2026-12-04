@@ -58,8 +58,9 @@ doo app logs       community_<作者>_<appid>      # 看安装/运行日志
 doo app container-logs community_<作者>_<appid> --service <服务名> -n 200  # 看某容器日志
 ```
 
-- 打开菜单入口（路径 `/apps/<appid>`），最小示例页应显示当前用户名 → 证明与主程序握手成功。
-- 装坏了：`doo app uninstall community_<作者>_<appid> [--delete-data] --yes`；要彻底清掉社区应用：`doo app remove community_<作者>_<appid> --yes`（先卸载再 remove）。**`uninstall`/`remove` 默认要交互确认，非交互/脚本流程必须加 `--yes`（`-y`），否则会卡在提示。**
+- 在 DooTask 内打开菜单入口，最小示例页应显示当前用户名（及后端反查用户结果）→ 证明握手与应用令牌鉴权打通。
+- 若声明了 `openapi`：`doo app call community_<作者>_<appid>` 应列出接口，调最小示例接口应返回正常数据。
+- 装坏了：`doo app uninstall community_<作者>_<appid> [--delete-data] --yes`；要彻底清掉社区应用：`doo app remove community_<作者>_<appid> --yes`（先卸载再 remove）。**`doo` 3.0+ 在非交互/脚本流程下省略 `--yes`（`-y`）会以退出码 4 返回 `needs_confirm`，务必显式加上。**
 
 ## 常见报错排查
 
@@ -71,9 +72,11 @@ doo app container-logs community_<作者>_<appid> --service <服务名> -n 200  
 | 上传时 `InvalidConfig` / `name` 为空 | `config.yml` 的 `name` 字段缺失或两种语言都为空 |
 | 安装时拉不到镜像 / 镜像不存在 | 本地未 build 出与安装版本号一致的 tag；重跑 `build_image.sh <目录> <版本>` |
 | 页面 404 / 白屏 | `nginx.conf` 的 `location` 路径与 `menu_items.url` 基础路径不一致；或 `proxy_pass` 上游服务名/端口写错 |
-| 页面打开但报「请在 DooTask 内打开」 | 正常——直接浏览器访问会触发 `UnsupportedError`，需从 DooTask 菜单进入 |
+| 页面打开但报「请在 DooTask 内打开」 | 正常——直接浏览器访问会抛 `DooTaskError`（`code: "unsupported"`），需从 DooTask 菜单进入 |
+| 调用主程序接口报 `permission_denied` / `-4030` | 接口未在 `<版本>/config.yml` 的 `permissions` 中声明（仅 `users/info`、`users/basic` 默认放行） |
+| 窗口加载 10 秒后报加载失败 / 重试 | 前端未调用 `@dootask/tools` 2.x/3.x 的 `ready()` 发送 `hello`，或仍在使用已废弃的 1.x SDK |
 | 容器起不来 | `doo app container-logs <id> --service <服务>` 看日志；多为环境变量缺失（fields 没填）或数据库连接变量不对 |
-| `require_version` 拦截安装 | 主程序版本低于 `require_version.version`，降低要求或升级主程序 |
+| `require_version` 拦截安装 | 主程序版本低于 `require_version.version`（协议 v2 应用需主程序 `>= 1.11.0`） |
 
 ## 关于「闭环」边界
 

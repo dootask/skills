@@ -1,6 +1,24 @@
-# config.yml 速查
+# config.yml 速查（应用协议 v2 / 主程序 >= 1.11.0）
+
+## 目录
+
+- [顶层 config.yml（只放元数据）](#顶层-configyml只放元数据)
+- [版本目录 config.yml（功能配置）](#版本目录-configyml功能配置)
+  - [fields（安装参数）](#fields安装参数)
+  - [permissions 与 service_permissions（接口权限）](#permissions-与-service_permissions接口权限)
+  - [menu_items（窗口入口）](#menu_items窗口入口)
+  - [origins（外部打开应用的域名白名单）](#origins外部打开应用的域名白名单)
+  - [hooks（生命周期脚本）](#hooks生命周期脚本)
+  - [require_version / conflict_version / require_apps / conflict_apps](#require_version--conflict_version--require_apps--conflict_apps)
+  - [openapi / knowledge_base（接入主程序 AI）](#openapi--knowledge_base接入主程序-ai)
+  - [extensions（仅官方应用）](#extensions仅官方应用)
+- [docker-compose.yml 内置变量](#docker-composeyml-内置变量)
+
+---
 
 DooTask 插件有两层 `config.yml`：顶层（应用元数据）和版本目录（功能配置）。版本目录里的同名键会**覆盖**顶层。
+
+> 协议版本 **2**（主程序 `>= 1.11.0`）**不兼容旧字段**。以下旧字段已彻底删除，切勿再写：`type`、`url_type`（`iframe`/`inline`/`*_blank`）、`immersive`、`width`、`panel`、`transparent`、`disable_scope_css`、`keep_alive`、`auto_dark_theme`、`only_admin`、`props`、`capsule.visible`、`capsule.top`、`capsule.right`，以及 URL 里的 `{user_id}` / `{user_token}` / `{user_nickname}` / `{user_email}` / `{user_avatar}`。
 
 ## 顶层 config.yml（只放元数据）
 
@@ -19,19 +37,26 @@ tags:                              # 可选，分类
   - 审批
 ```
 
-`name`/`description` 也可写成单值字符串（如 `name: MysqlExposePort`），但推荐多语言对象。一般**不要**把 `fields`/`menu_items`/`hooks` 放顶层——放版本目录（这样随版本走）；**例外**：纯配置型插件（如 `mysql-expose-port`）没有版本 `config.yml` 时，`fields` 直接放顶层、版本目录只留 `docker-compose.yml`。
+`name`/`description` 也可写成单值字符串，但推荐多语言对象。一般**不要**把 `fields`/`menu_items`/`permissions`/`hooks` 放顶层——放版本目录（随版本走）；**例外**：纯配置型插件（如 `ref:mysql-expose-port`）没有版本 `config.yml` 时，`fields` 直接放顶层、版本目录只留 `docker-compose.yml`。
 
 ## 版本目录 config.yml（功能配置）
 
 ```yaml
-fields:        # 安装时让管理员填的参数，会注入为环境变量
-menu_items:    # 菜单入口
-hooks:         # 生命周期脚本
-require_version:   # 主程序版本要求
-conflict_version:  # 冲突版本
+fields:               # 安装时让管理员填的参数，注入为环境变量
+permissions:          # 应用令牌（dta_）能调用的主程序接口
+service_permissions:  # 后台服务令牌（dts_）无人值守能调用的主程序接口
+menu_items:           # 窗口入口
+origins:              # 外部打开（external: true）的应用页面域名白名单
+hooks:                # 生命周期脚本
+require_version:      # 主程序版本要求（新版协议必填 ">= 1.11.0"）
+conflict_version:     # 冲突的已装版本
+require_apps:         # 依赖的其他应用
+conflict_apps:        # 冲突的其他应用
+openapi:              # 后端 OpenAPI 规范（启用 doo app call）
+knowledge_base:       # 产品内 AI 助手知识库目录
 ```
 
-### fields（字段）
+### fields（安装参数）
 
 ```yaml
 fields:
@@ -58,51 +83,99 @@ fields:
 - `$random:N:hex` / `:alpha` / `:num` —— 指定字符集
 - `$uuid` —— UUID v4
 
-`type: user_select` 让管理员选 DooTask 用户，值为用户 ID 列表（常用于「指定管理员」）。
+`type: user_select` 让管理员选 DooTask 用户，值为逗号分隔的用户 ID 列表（常用于「指定管理员」或配合 `visible_to: "${FIELD_NAME}"`）。
 
-### menu_items（菜单入口）
+### permissions 与 service_permissions（接口权限）
+
+```yaml
+# 应用令牌（代表当前登录用户）能调用的主程序接口，安装与升级时会展示给管理员
+permissions:
+  - project/lists
+  - project/task/add
+  - dialog/group/*
+
+# 后台服务令牌（无人值守后台任务，不代表具体用户）能调用的主程序接口
+service_permissions:
+  - system/setting/aibot
+```
+
+- **路径格式**：主程序接口路径，**不带 `api/` 前缀**（对照主程序 `routes/api-map.md`），允许用 `*` 通配一段（如 `dialog/group/*`）。
+- **默认放行**：`users/info`、`users/basic` 对应用令牌默认放行，无需写进 `permissions`。
+- **越权报错**：调用未声明接口时，主程序返回 `ret: -4030`，SDK 抛出 `DooTaskError`（`code: "permission_denied"`）。
+- **后台服务令牌（`service_permissions`）**：仅当应用需在无用户在线时定时同步或处理回调才声明；后端用 `DOOTASK_APP_ID` + `APP_SECRET` 调 `POST api/apps/service_token` 换取 2 小时有效期的 `dts_` 令牌，只能调用已声明且主程序显式准入的接口（升级或卸载后作废）。
+
+### menu_items（窗口入口）
+
+每一项是一个窗口入口，按「意图模型」声明，由各端（桌面/移动网页/Electron/App）按各自习惯呈现：
 
 ```yaml
 menu_items:
-  - location: application      # application | application/admin | main/menu
-    key: home                  # 可选，菜单稳定标识；后端设角标用它定位本菜单（见下方「菜单角标」）
+  - key: home                  # 必填！应用内唯一，发布后不能改
+    location: application      # 可选：application | application/admin | main/menu；省略则不进任何菜单
     label:
       en: My App
       zh: 我的应用
-    url: "apps/<appid>/?theme={system_theme}&lang={system_lang}&user_id={user_id}&user_token={user_token}"   # 参数名自定，但必须与前端读取的一致；这里用真实样板 crm 的约定
-    url_type: iframe           # 见下方「打开模式」说明
-    immersive: true            # iframe[_blank] 全屏沉浸（可选）
-    icon: ./icon.png           # 可选，默认用应用 logo
-    visible_to: all            # all | admin | "1,2,3" | "${FIELD_NAME}"
-    badge_clear_on_open: false # 可选，默认 false；菜单被打开时是否自动清零角标（见下方「菜单角标」）
-    capsule:                   # 右上角胶囊按钮（可选）
-      visible: false
+    icon: ./icon.png           # 可选，缺省用应用 logo
+    url: "apps/<appid>/?theme={system_theme}&lang={system_lang}"
+    presentation: page         # 可选：page（默认，整页）| window（桌面浮动窗口，移动端一律整页）
+    chrome: immersive          # 可选：default（默认，主程序标题栏）| immersive（自画顶栏，主程序只叠胶囊）
+    popout: true               # 可选，默认 true；是否允许弹出成新标签/独立窗口
+    external: false            # 可选，默认 false；true 为外部打开（需配 origins 才能用 SDK）
+    background:                # 可选；标题栏、内容区底色与加载底色，可为单色或 {light, dark}
+      light: "#F2F3F5"
+      dark: "#0F0F11"
+    visible_to: all            # 可选：all（默认）| admin | "1,2,3" | "${FIELD_NAME}"
+    badge_clear_on_open: true  # 可选，默认 true（未读语义）；计数语义设 false
+    # window:                  # 仅 presentation: window 时有效
+    #   width: 420             # 默认 420
+    #   height: 640            # 默认 640
+    #   mask: false            # 默认 false；true 时独占覆盖
+    #   mask_closable: false   # 默认 false；仅 mask: true 生效
+    #   draggable: true        # 默认 true；false 时始终居中
+    #   resizable: true        # 默认 true
+    # capsule:                 # 可选
+    #   more_menus:            # 胶囊「···」追加菜单项，点击触发 onCapsuleMenu(value)
+    #     - label: { zh: 帮助, en: Help }
+    #       value: help
+    #       visible_to: all    # 可选
+    #   position:              # 仅 chrome: immersive，按场景改胶囊默认位置（px，top 不含安全区）
+    #     mobile: { top: 7, right: 12 }
+    #     page: { top: 37, right: 32 }
+    #     window: { top: 9, right: 9 }
 ```
 
-**打开模式键名 `url_type` vs `type`（重要的实战坑）**：DooTask 文档写的是 `type:`，但真实插件里两种都出现——`ai` 用 `url_type: iframe`，`okr` 用 `type: inline`。两者目前都被识别。**生成时以你选的参照样板里的写法为准**，不要混用。拿不准就跟样板一致。
-
-`location` 取值：`application`（应用常用菜单）、`application/admin`（应用管理菜单）、`main/menu`（主菜单）。
-
-打开模式取值：`iframe`（默认，兼容性最好，推荐）、`iframe_blank`、`inline`（无缝集成但调样式麻烦）、`inline_blank`、`external`（纯外链，无法与 DooTask 交互）。前四种支持 `@dootask/tools`。
-
-`url` 支持的变量：`{user_id}`、`{user_nickname}`、`{user_email}`、`{user_avatar}`、`{user_token}`、`{system_theme}`（light/dark）、`{system_lang}`、`{system_base_url}`、`{window.location.?}`、`{字段名}`（如 `{PORT}`）。示例：`":{PORT}"`、`"{system_base_url}/apps/x?user_id={user_id}"`。
+要点：
+- **`key` 必填且不可改**：决定网页整页路由 `/manage/apps/:appid/:key`、记住打开方式/窗口大小、角标定位以及 `openApp(appid, key)` 引用。
+- **`location` 可选**：省略时不进任何菜单，只能由 `openApp`、消息链接或主程序入口带参打开（如详情页）；离开即关、不保活、不进「已打开的应用」。
+- **`visible_to` 的 `${字段名}` 必须加引号**：`visible_to: "${ADMIN_IDS}"`。不加引号时若字段为空会被 YAML 当成缺省而变成所有人可见；加引号为空时谁都看不到。
+- **`url` 占位符**：仅支持 `{system_lang}`、`{system_theme}`、`{system_base_url}` 以及 `{字段名}`（如 `{PORT}`）。**严禁再写 `{user_token}`、`{user_id}` 等用户占位符**——身份统一通过 `@dootask/tools` 的 `getAppToken()` / `getUserInfo()` 获取。
+- **窗口保活**：由主程序按呈现方式统一管理（收起/切走最多保留 5 个），应用无需也无法配 `keep_alive`。
 
 #### 菜单角标（key + badge_clear_on_open）
 
-角标按 **(应用, 菜单, 用户)** 维度逐人记录，由后端推送（插件未打开也生效，用户登录时也会初始同步）；后端怎么设见 `references/tools.md` 的 `setAppBadge`。两个字段配合用：
+角标按 **(应用, 菜单, 用户)** 维度逐人记录，由后端推送（插件未打开也生效，登录时初始同步）；后端调用见 `references/tools.md` 的 `setAppBadge`。
 
-- `key`：菜单的稳定标识。后端设角标时用它定位是哪一个菜单（对应 SDK 的 `menuKey`）；留空则后端默认作用于应用的第一个菜单。一个应用有多个菜单、或想稳定指向某菜单时，给每个菜单显式起 `key`。
-- `badge_clear_on_open`：布尔，默认 `false`，决定角标谁来清——
-  - `true`（**未读语义**）：用户打开该菜单时角标**自动清零**。适合通知/消息这类「看过即已读」的场景，打开即清，插件不用再管。
-  - `false`（**计数语义**）：打开**永不自动清零**，角标真值归插件——插件处理完业务后自行重算并通过 `setAppBadge` 下推新值。适合审批中心、待办这类「数字代表真实待处理量」的场景：审批人点进去看了不等于处理完，必须等他批完、插件重算剩余待办数才该变。
+- `key`：对应 SDK 的 `menuKey`；省略 `menuKey` 时默认作用于应用的第一个菜单。
+- `badge_clear_on_open`：布尔，**默认 `true`**——
+  - `true`（**未读语义**，默认）：用户打开该菜单时主程序**自动清零**。适合通知/提醒类场景。
+  - `false`（**计数语义**）：打开**不自动清零**，角标真值归插件——业务变化后由插件重算并调 `setAppBadge` 下推。适合审批中心、待办计数等场景。
 
-> 取舍一句话：角标是「有没有新东西」用 `true`（通知类，打开即清）；是「还剩多少件没干」用 `false`（审批中心/待办，计数由插件维护）。
+### origins（外部打开应用的域名白名单）
+
+仅 `external: true` 的应用需要：
+
+```yaml
+origins:
+  - https://app.example.com
+```
+
+浏览器打开外部入口时，主程序会自动追加 `dootask_launch` 和 `dootask_origin`（应用不用手写），SDK 凭 `launch_code` 经主程序 `/bridge` 换取应用令牌与桥接令牌；主程序会校验打开地址的 origin 必须在此白名单内。
 
 ### hooks（生命周期脚本）
 
 ```yaml
 hooks:
-  install: install.sh            # 等价于 install.after
+  install: install.sh               # 等价于 install.after
   upgrade:
     before: upgrade_before.sh
     after: upgrade_after.sh
@@ -110,54 +183,81 @@ hooks:
     before:
       cmd: |
         if [ "$DELETE_DATA" = "true" ]; then
-          curl -sS -m 30 -X POST "http://<appid>:8700/api/v1/clear" || true
+          curl -sS -m 30 -X POST "http://<appid>:3000/api/clear" || true
         fi
-      timeout: 120               # 秒，默认 300
-  user_onboard: user_onboard.sh  # 系统新增用户
-  user_offboard: user_offboard.sh
-  user_update: user_update.sh
+      timeout: 120                  # 秒，默认 300
+  user_onboard: user_onboard.sh     # 系统新增用户
+  user_offboard: user_offboard.sh   # 系统用户离职/删除
+  user_update: user_update.sh       # 系统用户信息变更
+  app_install: on_app_change.sh     # 任一应用被安装时的广播（fire-and-forget）
+  app_update: '@app_install'        # @<事件名> 复用另一事件同阶段的命令（不可成环）
+  app_uninstall: '@app_install'
 ```
 
-写法可为脚本文件名（相对应用/版本目录）或 inline shell（`cmd: |`）。可用环境变量：`APP_ID`/`APP_NAME`/`ACTION`/`PHASE`/`MAIN_VERSION`；卸载附带 `DELETE_DATA`；升级附带 `PREV_VERSION`；操作者 `ACTOR_*`；用户事件 `USER_*` 与 `USER_EVENT`。hook 的 `cmd` 由钩子运行器当普通 shell 执行，环境变量**直接写 `$VAR`**（如上例 `$DELETE_DATA`，真实插件 `approve` 即如此）；`$$` 转义是 `docker-compose.yml` 专属，别用在 hook 里。
+可用环境变量：
+- 通用：`APP_ID`、`APP_NAME`、`ACTION`、`PHASE`、`MAIN_VERSION`
+- 卸载：`DELETE_DATA=true|false`；升级：`PREV_VERSION`
+- 操作者（仅 `install`/`upgrade`/`uninstall`）：`ACTOR_ID`、`ACTOR_EMAIL`、`ACTOR_NAME`、`ACTOR_ROLE`（**不再提供 `ACTOR_TOKEN`**）
+- 用户事件：`USER_ID`、`USER_EMAIL`、`USER_NAME`、`USER_ROLE`、`USER_TEL`、`USER_PROFESSION`、`USER_BIRTHDAY`、`USER_ADDRESS`、`USER_INTRODUCTION`、`USER_DEPARTMENTS`（JSON 数组）、`USER_EVENT`、`USER_CHANGED_FIELDS`
+- 应用广播事件：`EVENT_APP_ID`（被操作的应用 ID；`APP_ID` 仍是订阅方自身）、`INSTALLED_APPS`（已安装应用清单 JSON）
 
-### require_version / conflict_version
+hook 的 `cmd` 由普通 shell 执行，环境变量直接写 `$VAR`；`$$` 转义是 `docker-compose.yml` 专属，别用在 hook 里。
+
+### require_version / conflict_version / require_apps / conflict_apps
 
 ```yaml
 require_version:
-  version: "> 1.7.90"            # 主程序版本不满足则禁止安装
+  version: ">= 1.11.0"           # 新版协议（v2 + 应用令牌）最低要求 1.11.0
   reason:
-    en: Requires new API features
-    zh: 需要新的 API 功能
-conflict_version:
-  version: "<= 1.0.0"           # 已装版本冲突，升级前需先卸载
+    en: Requires the new app window and app token support
+    zh: 需要主程序的新版应用窗口和应用令牌
+
+conflict_version:                # 已装版本冲突，升级前需先卸载
+  version: "<= 0.1.0"
   reason: { en: "...", zh: "..." }
+
+require_apps:                    # 依赖应用（纯拦截，不自动安装）
+  - id: ai
+    version: ">= 0.7.0"
+    reason: { en: "...", zh: "..." }
+
+conflict_apps:                   # 冲突应用（对称生效）
+  - id: other-app
+    reason: { en: "...", zh: "..." }
 ```
 
-### openapi / knowledge_base（推荐：让主程序 AI 能用上你的插件）
+### openapi / knowledge_base（接入主程序 AI）
 
-适合接入 AI 的插件建议默认带上——主应用的用户/AI 才能完整用上它：有值得被调用的后端操作就声明 `openapi`（用户/AI 可 `doo app call` 执行），有面向用户、会被问到的用法就带 `knowledge_base`（产品内「AI 助手」可解答）。两者各自独立判断，都没有就都不加。顶层或版本目录均可（版本目录覆盖），不声明则不启用。
+适合接入 AI 的插件建议默认带上（顶层或版本目录均可，版本目录覆盖，不声明则不启用）：
 
 ```yaml
-# 有后端接口就声明：指向后端 OpenAPI 3.x / Swagger 2.0 规范 → 用户/AI 可 `doo app call <appid> <指令>` 调你的接口
-openapi: ./openapi.yaml      # 静态文件；或对象式 {service, port, path} 指运行时端点；或 {file, service, port} 并用
-# 面向用户的应用就带上：知识库随包发布，装了「AI 助手」后并入其检索、卸载自动移除
-knowledge_base: ./ai-kb      # 指向应用内目录，结构 <语言>/<类型>/<功能>/*.md，每个 .md 带 frontmatter
+# 有后端接口就声明：用户/AI 可 `doo app call <appid> <指令>` 调你的接口
+openapi:
+  file: ./openapi.yaml           # 也可直接写字符串 openapi: ./openapi.yaml，或仅写 {service, port, path}
+  service: <appid>
+  port: 3000
+
+# 面向用户的应用就带上：随包发布，装了「AI 助手」后自动并入检索、卸载自动移除
+knowledge_base: ./ai-kb          # 结构 <语言>/<类型>/<功能>/*.md，每个 .md 带 frontmatter
 ```
 
-- `openapi`：调用自带当前用户身份（`Token` + `X-Doo-User-Id/Email/Name/Role` 头），后端自行鉴权（推荐用后端 SDK 校验）；指令名取 operation 的 `operationId`，可用 `x-doo-cli-name` 改名、`x-doo-cli: false` 隐藏某接口；`query`/`path`/扁平请求体顶层字段→命令参数（`K=V`），复杂体用 `--data '<json>'`。多服务应用用 `openapi.service`（必要时加 `openapi.port`）指定接口所在服务。
-- `knowledge_base`：chunk `id` 须全局唯一（建议加应用功能名前缀，如 `example.start.howto`）；需装「AI 助手」应用才被检索（安装顺序无所谓）；写作规范同主程序 `resources/ai-kb/`（参考其 `_schema/` 与 `README.md`）。
-- 完整细节以 `ref:appstore-docs` 为准。
+- `openapi`：调用时主程序自动带上当前用户在本应用的 **`Authorization: Bearer <应用令牌>`** 以及 `X-Doo-User-Id/Email/Name/Role` 头，后端与前端共用同一套 Bearer 应用令牌鉴权；指令名取 `operationId`（可用 `x-doo-cli-name` 改名、`x-doo-cli: false` 隐藏）；`query`/`path`/扁平请求体顶层字段自动转成 `K=V` 参数，复杂体用 `--data '<json>'`。
+- `knowledge_base`：chunk `id` 须全局唯一（建议加应用名前缀，如 `<appid>.start.howto`）；写作规范与主程序 `resources/ai-kb/` 一致（见其 `_schema/` 与 `README.md`）。
+
+### extensions（仅官方应用）
+
+主程序协议 v2 支持扩展声明（`extensions.entry` + `contributes` 挂载点，如 `task.detail.block`、`message.card` 等）与结构化消息卡片（`api/apps/card/send|update`）。扩展目前**仅对官方应用开放**，普通社区插件无需配置；详见 `ref:appstore-docs` 或主程序 `docs/microapp-window/contract.md`。
 
 ## docker-compose.yml 内置变量
 
 | 变量 | 说明 |
 | --- | --- |
 | `${PLUGIN_VERSION}` | 当前安装版本号（= 版本目录名），镜像 tag 用它 |
-| `${APP_ID}` / `${APP_VERSION}` | 应用 ID / 版本 |
-| `${APP_BASE_PATH}` / `${APP_VERSION_PATH}` | 应用目录(`../`) / 版本目录(`./`) |
+| `${APP_ID}` / `${APP_VERSION}` | 应用 ID / 版本（容器还会自动注入环境变量 `DOOTASK_APP_ID` 与独立密钥 `APP_SECRET`） |
+| `${APP_BASE_PATH}` / `${APP_VERSION_PATH}` | 应用目录（`../`） / 版本目录（`./`） |
 | `${ROOT_PATH}` / `${DOCKER_PATH}` / `${PUBLIC_PATH}` | 主程序工作目录 / docker 目录 / public 目录 |
-| `${DB_HOST}` `${DB_PORT}` `${DB_DATABASE}` `${DB_USERNAME}` `${DB_PASSWORD}` `${DB_PREFIX}` | 主程序数据库连接（命名以主程序为准） |
-| `${APP_KEY}` `${TIMEZONE}` | 应用密钥 / 时区 |
-| `${字段名}` | fields 里定义的字段值 |
+| `${DB_HOST}` `${DB_PORT}` `${DB_DATABASE}` `${DB_USERNAME}` `${DB_PASSWORD}` `${DB_PREFIX}` | 主程序数据库连接 |
+| `${APP_KEY}` `${TIMEZONE}` | 主程序全局密钥 / 时区（插件鉴权用独立 `APP_SECRET`，不要用 `APP_KEY`） |
+| `${字段名}` | `fields` 里定义的字段值 |
 
-容器间网络：主程序后端服务名 `service`，主 nginx 服务名 `nginx`。变量插值遵循 docker compose 规范：`${VAR:-默认}`（空/未定义用默认）、`${VAR:?报错}`（必填）、字面量 `$` 写 `$$`。可在版本目录放 `.env` 提供默认值。
+容器间网络：主程序后端服务名 `service`，主 nginx 服务名 `nginx`。变量插值遵循 docker compose 规范：`${VAR:-默认}`、`${VAR:?报错}`、字面量 `$` 写 `$$`。可在版本目录放 `.env` 提供默认值。
