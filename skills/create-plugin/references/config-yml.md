@@ -251,6 +251,7 @@ knowledge_base: ./ai-kb          # 结构 <语言>/<类型>/<功能>/*.md，每�
 ```
 
 - `openapi`：调用时主程序自动带上当前用户在本应用的 **`Authorization: Bearer <应用令牌>`** 以及 `X-Doo-User-Id/Email/Name/Role` 头，后端与前端共用同一套 Bearer 应用令牌鉴权；指令名取 `operationId`（可用 `x-doo-cli-name` 改名、`x-doo-cli: false` 隐藏）；`query`/`path`/扁平请求体顶层字段自动转成 `K=V` 参数，复杂体用 `--data '<json>'`。
+- `openapi` 路径与端口：`doo app call` 直接请求容器内部地址（不经主 nginx），因此 `openapi.yaml` 里的 `paths` 必须与**容器内实际监听路径**一致——Next.js / TanStack Start 等用 `basePath` 接管前缀的应用写 `/apps/<appid>/api/...`（如 `ref:crm`），nginx 剥前缀、容器内监听根路径的写 `/api/...`；compose 未写 `ports`/`expose` 时需在 `openapi.port` 显式指定容器端口（如 `3000`）。
 - `knowledge_base`：chunk `id` 须全局唯一（建议加应用名前缀，如 `<appid>.start.howto`）；写作规范与主程序 `resources/ai-kb/` 一致（见其 `_schema/` 与 `README.md`）。
 
 ### extensions（仅官方应用）
