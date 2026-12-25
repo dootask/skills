@@ -72,7 +72,7 @@ export function overlayCollisionPadding() {
 
 握手时调用 `getCapsuleRect()` / `getSafeArea()` 并注册 `onCapsuleChange()` / `onSafeAreaChange()`：
 
-- **顶栏与胶囊同一条中线**：顶栏上边距用 `--capsule-top`、行高用 `--capsule-height`，右侧让出 `--capsule-inset`；若行内按钮高度明显超过 `--capsule-height`（如移动端沿用了 40px 触屏按钮高度），会把整行向下撑偏中线——常规做法是顶栏/抽屉标题行按钮适配 `--capsule-height`，若设计需要更高顶栏则相应调整上下留白或配合 `capsule.position` / `setCapsulePosition()` 保持中线一致；
+- **顶栏与胶囊同一条中线**：顶栏上边距用 `--capsule-top`、行高用 `--capsule-height`，右侧让出 `--capsule-inset`；顶栏默认保持透明、无独立底色与底边框，直接融入主画布（有特殊视觉分层需要除外）；若行内按钮高度明显超过 `--capsule-height`（如移动端沿用了 40px 触屏按钮高度），会把整行向下撑偏中线——常规做法是顶栏/抽屉标题行按钮适配 `--capsule-height`，若设计需要更高顶栏则相应调整上下留白或配合 `capsule.position` / `setCapsulePosition()` 保持中线一致；
 - **居中弹窗避让胶囊与安全区**：在 `[--overlay-top, 100dvh - --safe-area-bottom]` 区域内居中并限高 `max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]`，超出在弹窗内滚动（绝不被刘海/胶囊盖住）；
 - **下拉/Popover/菜单避让**：统一传 `collisionPadding={overlayCollisionPadding()}`，避免弹出层顶到胶囊或沉到 Home 条后面；
 - **底部留白**：滚动容器底部预留 `--safe-area-bottom`，**不要用 CSS `env(safe-area-inset-*)`**；
@@ -83,7 +83,7 @@ export function overlayCollisionPadding() {
 - **标题只出现一处**：手机端只在顶栏显示当前页名（子页左侧放返回箭头），删掉页面正文里重复的大标题和副标题；电脑端标题与主要操作放同一行；顶栏**不重复画当前用户头像**（主程序侧栏已有）。
 - **宽屏表格、窄屏卡片**：宽屏数据表在窄屏（`< 768px`）一律转为**色块卡片**（标题 + 状态 + 关键元信息 + 「⋯」操作菜单），不横向滚动，骨架屏同步两套结构。
 - **筛选区**：桌面一行放得下就一行，手机收成「筛选」按钮（标注已生效条件数、应用后自动收起）；有已生效筛选时才显示「重置」。
-- **输入与选择框**：桌面高 `32px`、圆角 `8px`、浅灰填充底，悬停浅主色描边、聚焦主色描边；触屏高 `40px`、圆角 `10px`、字号 `16px`（防止 iOS 自动缩放）。
+- **输入与选择框**：桌面高 `32px`、圆角 `8px`、浅灰填充底，悬停浅主色描边、聚焦主色描边；触屏高 `40px`、圆角 `10px`、字号 `16px`（防止 iOS 自动缩放）。下拉选择优先用自定义组件（如 Radix `Select`）替代浏览器原生 `<select>`，以便统一深浅色、箭头样式并通过 `Portal + collisionPadding` 避让胶囊与安全区（Radix `Select.Item` 不接受空串 `value`，空筛选态用哨兵值映射）。
 - **搜索框与筛选控件**：宽屏 `32px` 胶囊形、放在胶囊左侧；窄屏 `40px`、圆角 `10px`、换到标题下一行；页签/分类用分段切换或简洁下划线；状态筛选用胶囊按钮。
 - **用户交互**：负责人/发起人等显示姓名与头像，点击调 `openUserCard(userid)`。
 
