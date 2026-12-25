@@ -33,7 +33,7 @@ scripts/upload_to_appstore.sh <插件目录> <版本号> <作者>
 
 判定「版本目录」的依据：子目录内含 `docker-compose.yml` 或 `config.yml`（兼顾无容器的纯配置应用）。脚本据此只拷目标版本目录，跳过其它版本目录与 `src/`（点文件因 shell 通配默认不展开而天然排除）。
 
-**`doo app upload` 做的事**：把 tar.gz 交给后端解压 → 合规校验（`config.yml` 必须存在、`name` 字段必须非空）→ 落到本机 `apps/community_<作者>_<appid>/`。**与网页「更新应用列表」无关**——上传成功即已落入本机应用商店。
+**`doo app upload` 做的事**：把 tar.gz 交给后端解压 → 合规校验（`config.yml` 必须存在、`name` 字段必须非空）→ 落到本机 `apps/community_<作者>_<appid>/`。**与网页「更新应用列表」无关**——上传成功即已落入本机应用商店。若本机已安装同名 `community_` 应用需上传新版本，先 `doo app uninstall community_<作者>_<appid> --yes`（**不加 `--delete-data`** 以保留数据卷），待卸载完成后再重新 `upload` 与 `install`。
 
 前置：`doo` 已装并已登录（`sudo npm i -g @dootask/cli`，免 Node 时去 [GitHub Releases](https://github.com/dootask/tools/releases) 下载对应平台二进制；`doo auth login`，或设 `DOO_SERVER`/`DOO_TOKEN`）。脚本会先检查 `doo` 是否在 PATH，未装直接报错退出。
 

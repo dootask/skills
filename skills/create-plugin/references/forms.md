@@ -142,6 +142,8 @@ location /apps/<appid>/ {
 - **鉴权**：菜单 `url` 只带 `?theme={system_theme}&lang={system_lang}`。前端调用自己后端时每次 `await getAppToken()` 放 `Authorization: Bearer <token>`；后端提取 Bearer 令牌，用 `DooTaskClient` 调 `users/info` 反查真实用户（带 60 秒短缓存，不信任前端自报的 `x-user-id`）。
 - **下载**：导出/附件下载走后端签发的短时一次性链接交给 `download(url)`，URL 不带令牌。
 - **高频工程避坑**：
+  - **TanStack Start + Tailwind v4 构建与分层**：`styles.css` 写 `@import 'tailwindcss' source('./');` 限定扫描范围、自定义基础类放进 `@layer components`（避免优先级覆盖 `w-*`/`pl-*` 工具类）；`src/` 同时配 `.gitignore` 与 `.dockerignore`（排除 `node_modules`/`.output`/`.nitro`/`.tanstack`），防止宿主编译的原生模块（如 `better-sqlite3`）跨 Node 版本污染镜像，或 SSR 二次扫描 `.output/` 造成客户端与 SSR 的 CSS 哈希不一致（404），构建后核对两侧产物 CSS 文件名一致。
+  - **SQLite 单例**：Nitro/Rollup 多 chunk 可能重复初始化模块，将 `better-sqlite3`（WAL）实例挂在 `globalThis[Symbol.for('<appid>.db.singleton')]` 复用同一连接。
   - **容器内定时任务（cron）鉴权**：切勿让 cron 带裸 `x-user-id` 请求自己接口，改用容器内随机生成的 `x-cron-secret`；后台主动发通知走机器人令牌或 `service_permissions` + `dts_` 后台服务令牌。
   - **SSR 偏好与草稿**：从 `localStorage` 恢复视图模式（如简洁/详细）时注意避免 SSR 首帧与客户端 hydration 不一致（客户端渲染后再切或 client-only）；长表单建议按 `userid` 自动存 `localStorage` 草稿（提交后清空、展示「已恢复 · 清空」），防止切后台被系统回收丢数据。
   - **Radix Select 空值**：Radix Select 不允许 `<SelectItem value="">`，若表单选项含空值需用内部哨兵值转换，否则打开即崩溃。

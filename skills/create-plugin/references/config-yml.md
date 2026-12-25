@@ -151,7 +151,7 @@ menu_items:
 - **`visible_to` 的 `${字段名}` 必须加引号**：`visible_to: "${ADMIN_IDS}"`。不加引号时若字段为空会被 YAML 当成缺省而变成所有人可见；加引号为空时谁都看不到。
 - **`url` 占位符**：支持 `{system_lang}`、`{system_theme}`、`{system_base_url}` 以及 `{字段名}`（如 `{PORT}`）；用户身份统一通过 `@dootask/tools` 的 `getAppToken()` / `getUserInfo()` 获取，不放 URL。
 - **窗口保活**：由主程序按呈现方式统一管理保活与销毁，应用无需配置。
-- **消息卡片跳应用与入口复用**：机器人消息触发打开应用使用 `data-app-id` / `data-app-key` / `data-app-query`；详情页尽量复用主入口带 query 参数直达（返回可顺畅回列表），少开碎片化详情窗口。
+- **消息卡片跳应用与入口复用**：机器人消息触发打开应用使用 `data-app-id` / `data-app-key` / `data-app-query`；详情页尽量复用主入口带 query 参数直达（返回可顺畅回列表，消费完 query 后用 `history.replaceState` 清理对应参数以免刷新重复弹回旧详情），少开碎片化详情窗口。
 
 #### 菜单角标（key + badge_clear_on_open）
 

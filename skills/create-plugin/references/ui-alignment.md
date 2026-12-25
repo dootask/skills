@@ -14,7 +14,7 @@
 
 ## 1. 颜色、透明画布与深浅色
 
-- **主题跟随**：URL 带 `?theme={system_theme}&lang={system_lang}` 作为首帧初始值防闪烁；握手后用 `getTheme()` + `onThemeChange()` 实时同步。
+- **主题与语言跟随**：URL 带 `?theme={system_theme}&lang={system_lang}` 作为首帧初始值防闪烁；握手后用 `getTheme()`/`onThemeChange()` 与 `getLanguage()`/`onLanguageChange()` 实时同步。宿主内打开的页面通常无需在顶栏重复放手动语言切换按钮。
 - **`body` 透明、`html` 设 `color-scheme`**：
   - `body` 背景透明，透出主程序画布（或由 `menu_items.background` 控制）；
   - 切换主题时同步设置 `document.documentElement.style.colorScheme = dark ? "dark" : "light"`，否则深色模式下 iframe 会垫一层白底、原生滚动条也是亮的。
@@ -72,7 +72,7 @@ export function overlayCollisionPadding() {
 
 握手时调用 `getCapsuleRect()` / `getSafeArea()` 并注册 `onCapsuleChange()` / `onSafeAreaChange()`：
 
-- **顶栏与胶囊同一条中线**：顶栏上边距用 `--capsule-top`、行高用 `--capsule-height`，右侧让出 `--capsule-inset`；
+- **顶栏与胶囊同一条中线**：顶栏上边距用 `--capsule-top`、行高用 `--capsule-height`，右侧让出 `--capsule-inset`；若行内按钮高度明显超过 `--capsule-height`（如移动端沿用了 40px 触屏按钮高度），会把整行向下撑偏中线——常规做法是顶栏/抽屉标题行按钮适配 `--capsule-height`，若设计需要更高顶栏则相应调整上下留白或配合 `capsule.position` / `setCapsulePosition()` 保持中线一致；
 - **居中弹窗避让胶囊与安全区**：在 `[--overlay-top, 100dvh - --safe-area-bottom]` 区域内居中并限高 `max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]`，超出在弹窗内滚动（绝不被刘海/胶囊盖住）；
 - **下拉/Popover/菜单避让**：统一传 `collisionPadding={overlayCollisionPadding()}`，避免弹出层顶到胶囊或沉到 Home 条后面；
 - **底部留白**：滚动容器底部预留 `--safe-area-bottom`，**不要用 CSS `env(safe-area-inset-*)`**；
@@ -97,6 +97,7 @@ export function overlayCollisionPadding() {
   - 仅在有层时登记 `onNativeBack`，全部关完自动注销。
 - **未保存提示**：仅在表单有未保存改动时登记 `onBeforeClose(() => "有未保存的修改")`，保存或清空后注销。
 - **离开再回来保活**：切走或点胶囊 `×` 时 iframe 被隐藏保活；实测切走再切回，确认 UI 库的抽屉/弹窗不会因 `blur` / `visibilitychange` 被误关。
+- **对外公开页的 `iframe` 嵌入模式（有免登录公开页时按需适用）**：支持 `?embed=1`（收紧外边距，**最外层容器与 `body` 均设为透明**以透出外部宿主页底色）、`?hideHeader=1`、`?theme=`/`?lang=` 且公开页间跳转透传这些参数；在 `iframe` 内用 `ResizeObserver` 向父页发 `postMessage` 同步高度（如 `{ type: 'dootask:<appid>:resize', height }`）避免双滚动条，分享弹窗可附一键复制 `<iframe>` 代码（若指定了 `theme=dark|light`，生成的 `<iframe>` 行内 `style` 同步带上对应 `color-scheme`，避免与宿主页 `color-scheme` 不一致时浏览器强制垫不透明底色）。
 
 ## 5. 端到端自查清单
 

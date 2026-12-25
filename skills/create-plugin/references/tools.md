@@ -189,6 +189,7 @@ user = client.get_user_info()
 
 注意：
 - 应用令牌只能调用 `permissions` 中声明过的主程序接口（`users/info` 和 `users/basic` 默认放行）。
+- `DooTaskClient.get/post` 底层直接拼接 `server + path`，路径需带 `/api/` 前缀（如 `/api/project/lists`），与前端 `request()` 和 `config.yml` `permissions`（不带 `api/`）不同；漏写 `/api/` 会拼出无效主机报 502。
 - 后端 `DooTaskClient` 对 `dta_` / `dtp_` 自动使用 `Authorization: Bearer`；对历史机器人/用户登录 token 仍兼容 `Token` 头。
 - 生产环境主程序地址用容器网络服务名 `http://nginx`（可通过 `DOOTASK_SERVER` 覆盖以便本地调试）。
 - **头像地址归一化**：服务端经 `http://nginx` 反查到的 `userimg` 常含内部地址前缀或 `{{RemoteURL}}` 占位，返回前端前剥成同域 `/...` 路径（公网地址保留），避免 iframe 内裂图（参照 `ref:crm` 的 `normalizeAvatar`）。
